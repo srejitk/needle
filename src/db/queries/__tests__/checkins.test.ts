@@ -1,0 +1,90 @@
+import { makeMockDb } from '../../../testing/mockDb';
+import {
+  deleteCheckin,
+  getCheckinById,
+  getCheckinsForDate,
+  getThreadPage,
+  upsertCheckin,
+} from '../checkins';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-c' }));
+
+const mockDb = makeMockDb();
+beforeEach(() => jest.clearAllMocks());
+
+const row = {
+  id: 'c1',
+  effort_id: 'e1',
+  log_date: '2026-10-19',
+  size: 'small',
+  note: null,
+  created_at: '2026-10-19T19:00:00.000Z',
+};
+
+describe('checkins queries', () => {
+  it('upsertCheckin uses ON CONFLICT and returns the stored row', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce({ ...row, size: 'full', note: 'good' });
+    const result = await upsertCheckin(mockDb as any, 'e1', '2026-10-19', 'full', 'good');
+    const [sql, params] = mockDb.runAsync.mock.calls[0];
+    expect(sql).toContain('ON CONFLICT(effort_id, log_date) DO UPDATE');
+    expect(params.slice(0, 5)).toEqual(['uuid-c', 'e1', '2026-10-19', 'full', 'good']);
+    expect(mockDb.getFirstAsync.mock.calls[0][1]).toEqual(['e1', '2026-10-19']);
+    expect(result).toMatchObject({ id: 'c1', effortId: 'e1', size: 'full', note: 'good' });
+  });
+
+  it('deleteCheckin deletes by id', async () => {
+    await deleteCheckin(mockDb as any, 'c1');
+    expect(mockDb.runAsync).toHaveBeenCalledWith('DELETE FROM checkins WHERE id = ?', ['c1']);
+  });
+
+  it('getCheckinById maps a row, null note stays null', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce(row);
+    const c = await getCheckinById(mockDb as any, 'c1');
+    expect(c).toEqual({
+      id: 'c1',
+      effortId: 'e1',
+      logDate: '2026-10-19',
+      size: 'small',
+      note: null,
+      createdAt: '2026-10-19T19:00:00.000Z',
+    });
+  });
+
+  it('getCheckinById returns null when missing', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce(null);
+    expect(await getCheckinById(mockDb as any, 'x')).toBeNull();
+  });
+
+  it('getCheckinsForDate filters by date', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([row]);
+    const list = await getCheckinsForDate(mockDb as any, '2026-10-19');
+    expect(mockDb.getAllAsync.mock.calls[0][1]).toEqual(['2026-10-19']);
+    expect(list).toHaveLength(1);
+  });
+
+  it('getThreadPage passes beforeDate and limit and joins effort + area', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([
+      {
+        ...row,
+        area_id: 'love',
+        area_name: 'Love',
+        area_color: '#C08A86',
+        full_text: 'f',
+        small_text: 's',
+        smallest_text: 'ss',
+      },
+    ]);
+    const entries = await getThreadPage(mockDb as any, '2026-10-20', 7);
+    const [sql, params] = mockDb.getAllAsync.mock.calls[0];
+    expect(sql).toContain('JOIN efforts');
+    expect(sql).toContain('JOIN areas');
+    expect(sql).toContain('ORDER BY c.log_date DESC');
+    expect(params).toEqual(['2026-10-20', 7]);
+    expect(entries[0]).toMatchObject({
+      areaId: 'love',
+      areaName: 'Love',
+      areaColor: '#C08A86',
+      smallestText: 'ss',
+    });
+  });
+});

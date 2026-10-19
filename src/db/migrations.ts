@@ -1,0 +1,57 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { getDB } from './client';
+import {
+  CREATE_AREAS,
+  CREATE_EFFORTS,
+  CREATE_EFFORT_INDEXES,
+  CREATE_CHECKINS,
+  CREATE_CHECKIN_INDEXES,
+  CREATE_PHOTOS,
+  CREATE_PHOTO_INDEXES,
+  CREATE_SETTINGS,
+  SEED_AREAS,
+  SEED_SETTINGS,
+} from './schema';
+
+interface Migration {
+  version: number;
+  up: string[];
+}
+
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    up: [
+      CREATE_AREAS,
+      CREATE_EFFORTS,
+      ...CREATE_EFFORT_INDEXES,
+      CREATE_CHECKINS,
+      ...CREATE_CHECKIN_INDEXES,
+      CREATE_PHOTOS,
+      ...CREATE_PHOTO_INDEXES,
+      CREATE_SETTINGS,
+      SEED_AREAS,
+      SEED_SETTINGS,
+    ],
+  },
+];
+
+async function getCurrentVersion(db: SQLiteDatabase): Promise<number> {
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  return row?.user_version ?? 0;
+}
+
+export async function runMigrations(db: SQLiteDatabase = getDB()): Promise<void> {
+  const currentVersion = await getCurrentVersion(db);
+  const pending = MIGRATIONS.filter(m => m.version > currentVersion);
+
+  for (const m of pending) {
+    await db.withTransactionAsync(async () => {
+      for (const sql of m.up) {
+        await db.execAsync(sql);
+      }
+      // PRAGMA does not accept bound parameters; version is a trusted integer.
+      await db.execAsync(`PRAGMA user_version = ${m.version}`);
+    });
+  }
+}

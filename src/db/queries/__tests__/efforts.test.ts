@@ -1,0 +1,89 @@
+import { makeMockDb } from '../../../testing/mockDb';
+import {
+  archiveEffort,
+  createEffort,
+  getActiveEfforts,
+  getEffortById,
+  updateEffort,
+} from '../efforts';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
+
+const mockDb = makeMockDb();
+beforeEach(() => jest.clearAllMocks());
+
+const row = {
+  id: 'e1',
+  area_id: 'love',
+  full_text: 'Call Anu',
+  small_text: 'Text Anu',
+  smallest_text: 'Send a heart',
+  default_time: '19:00',
+  created_at: '2026-10-01T00:00:00.000Z',
+  archived_at: null,
+};
+
+describe('efforts queries', () => {
+  it('getActiveEfforts maps rows', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([row]);
+    const result = await getActiveEfforts(mockDb as any);
+    expect(mockDb.getAllAsync.mock.calls[0][0]).toContain('archived_at IS NULL');
+    expect(result).toEqual([
+      {
+        id: 'e1',
+        areaId: 'love',
+        fullText: 'Call Anu',
+        smallText: 'Text Anu',
+        smallestText: 'Send a heart',
+        defaultTime: '19:00',
+        createdAt: '2026-10-01T00:00:00.000Z',
+        archivedAt: null,
+      },
+    ]);
+  });
+
+  it('getEffortById returns null when missing', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce(null);
+    expect(await getEffortById(mockDb as any, 'nope')).toBeNull();
+    expect(mockDb.getFirstAsync.mock.calls[0][1]).toEqual(['nope']);
+  });
+
+  it('createEffort archives the area\'s active effort then inserts, in a transaction', async () => {
+    const created = await createEffort(mockDb as any, {
+      areaId: 'love',
+      fullText: 'a',
+      smallText: 'b',
+      smallestText: 'c',
+      defaultTime: '07:00',
+    });
+    expect(mockDb.withTransactionAsync).toHaveBeenCalledTimes(1);
+    const [archiveSql, archiveParams] = mockDb.runAsync.mock.calls[0];
+    expect(archiveSql).toContain('UPDATE efforts SET archived_at');
+    expect(archiveSql).toContain('archived_at IS NULL');
+    expect(archiveParams[1]).toBe('love');
+    const [insertSql, insertParams] = mockDb.runAsync.mock.calls[1];
+    expect(insertSql).toContain('INSERT INTO efforts');
+    expect(insertParams.slice(0, 6)).toEqual(['uuid-1', 'love', 'a', 'b', 'c', '07:00']);
+    expect(created.id).toBe('uuid-1');
+    expect(created.archivedAt).toBeNull();
+  });
+
+  it('updateEffort only sets provided fields', async () => {
+    await updateEffort(mockDb as any, 'e1', { smallText: 'x', defaultTime: '08:30' });
+    const [sql, params] = mockDb.runAsync.mock.calls[0];
+    expect(sql).toBe('UPDATE efforts SET small_text = ?, default_time = ? WHERE id = ?');
+    expect(params).toEqual(['x', '08:30', 'e1']);
+  });
+
+  it('updateEffort is a no-op without fields', async () => {
+    await updateEffort(mockDb as any, 'e1', {});
+    expect(mockDb.runAsync).not.toHaveBeenCalled();
+  });
+
+  it('archiveEffort sets archived_at for the id', async () => {
+    await archiveEffort(mockDb as any, 'e1');
+    const [sql, params] = mockDb.runAsync.mock.calls[0];
+    expect(sql).toContain('SET archived_at');
+    expect(params[1]).toBe('e1');
+  });
+});

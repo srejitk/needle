@@ -1,0 +1,31 @@
+import { formatDayLabel, minutesOf, parseLogDate, todayString, toLogDate } from '../dates';
+
+describe('dates', () => {
+  it('toLogDate uses local time and zero-pads', () => {
+    expect(toLogDate(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+    expect(toLogDate(new Date(2026, 9, 19, 0, 1))).toBe('2026-10-19');
+  });
+
+  it('todayString formats the given now', () => {
+    expect(todayString(new Date(2026, 11, 31, 12))).toBe('2026-12-31');
+  });
+
+  it('todayString defaults to the current day', () => {
+    expect(todayString()).toBe(toLogDate(new Date()));
+  });
+
+  it('minutesOf converts HH:MM', () => {
+    expect(minutesOf('00:00')).toBe(0);
+    expect(minutesOf('07:05')).toBe(425);
+    expect(minutesOf('23:59')).toBe(1439);
+  });
+
+  it('parseLogDate round-trips with toLogDate', () => {
+    expect(toLogDate(parseLogDate('2026-02-28'))).toBe('2026-02-28');
+  });
+
+  it('formatDayLabel matches the design', () => {
+    expect(formatDayLabel(new Date(2026, 9, 19))).toBe('Monday, 19 October');
+    expect(formatDayLabel(new Date(2026, 0, 1))).toBe('Thursday, 1 January');
+  });
+});
