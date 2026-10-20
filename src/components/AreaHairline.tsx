@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import type { AreaId } from '../db/types';
 import { colors, fontFamilies, screenPadding } from '../theme/tokens';
@@ -17,11 +17,21 @@ interface Props {
   states: Record<AreaId, HairlineState>;
   /** Fade the whole line out (screens that don't show it). */
   hidden?: boolean;
+  /** Makes each glyph tappable. Without it the line ignores touches. */
+  onSelect?: (area: AreaId) => void;
 }
 
 const FADE_MS = 400;
 
-function Slot({ area, state }: { area: HairlineArea; state: HairlineState }): ReactElement {
+function Slot({
+  area,
+  state,
+  onSelect,
+}: {
+  area: HairlineArea;
+  state: HairlineState;
+  onSelect?: (area: AreaId) => void;
+}): ReactElement {
   const wrapStyle = useAnimatedStyle(() => ({
     opacity: withTiming(state === 'faint' ? 0.65 : 1, { duration: FADE_MS }),
   }));
@@ -39,7 +49,7 @@ function Slot({ area, state }: { area: HairlineArea; state: HairlineState }): Re
   }));
   const layer = { position: 'absolute' as const };
 
-  return (
+  const content = (
     <Animated.View style={[{ width: 56, alignItems: 'center', gap: 10 }, wrapStyle]}>
       <View
         style={{
@@ -67,17 +77,29 @@ function Slot({ area, state }: { area: HairlineArea; state: HairlineState }): Re
       </Animated.Text>
     </Animated.View>
   );
+
+  if (!onSelect) return content;
+  return (
+    <Pressable
+      onPress={() => onSelect(area.id)}
+      accessibilityRole="button"
+      accessibilityLabel={area.name}
+      hitSlop={{ top: 8, bottom: 12 }}
+    >
+      {content}
+    </Pressable>
+  );
 }
 
 /** The four area glyphs on a hairline, labels beneath. */
-export function AreaHairline({ areas, states, hidden = false }: Props): ReactElement {
+export function AreaHairline({ areas, states, hidden = false, onSelect }: Props): ReactElement {
   const fadeStyle = useAnimatedStyle(() => ({
     opacity: withTiming(hidden ? 0 : 1, { duration: FADE_MS }),
   }));
 
   return (
     <Animated.View
-      pointerEvents="none"
+      pointerEvents={onSelect && !hidden ? 'box-none' : 'none'}
       style={[{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: screenPadding }, fadeStyle]}
     >
       <View
@@ -91,7 +113,7 @@ export function AreaHairline({ areas, states, hidden = false }: Props): ReactEle
         }}
       />
       {areas.map(area => (
-        <Slot key={area.id} area={area} state={states[area.id]} />
+        <Slot key={area.id} area={area} state={states[area.id]} onSelect={onSelect} />
       ))}
     </Animated.View>
   );

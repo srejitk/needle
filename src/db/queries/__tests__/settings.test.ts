@@ -11,12 +11,14 @@ describe('settings queries', () => {
       { key: 'work_end', value: '17:00' },
       { key: 'reminders_on', value: '0' },
       { key: 'onboarded', value: '1' },
+      { key: 'let_be_date', value: '2026-10-20' },
     ]);
     expect(await getSettings(mockDb as any)).toEqual({
       workStart: '08:30',
       workEnd: '17:00',
       remindersOn: false,
       onboarded: true,
+      letBeDate: '2026-10-20',
     });
   });
 
@@ -27,6 +29,7 @@ describe('settings queries', () => {
       workEnd: '18:00',
       remindersOn: true,
       onboarded: false,
+      letBeDate: null,
     });
   });
 
@@ -40,5 +43,24 @@ describe('settings queries', () => {
   it('setSetting stores strings as-is', async () => {
     await setSetting(mockDb as any, 'workStart', '07:45');
     expect(mockDb.runAsync.mock.calls[0][1]).toEqual(['work_start', '07:45']);
+  });
+
+  it('letBeDate is null when the key is missing', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([{ key: 'onboarded', value: '1' }]);
+    expect((await getSettings(mockDb as any)).letBeDate).toBeNull();
+  });
+
+  it('setSetting stores letBeDate under let_be_date and reads it back', async () => {
+    await setSetting(mockDb as any, 'letBeDate', '2026-10-20');
+    const [sql, params] = mockDb.runAsync.mock.calls[0];
+    expect(sql).toContain('ON CONFLICT(key) DO UPDATE');
+    expect(params).toEqual(['let_be_date', '2026-10-20']);
+    mockDb.getAllAsync.mockResolvedValueOnce([{ key: params[0], value: params[1] }]);
+    expect((await getSettings(mockDb as any)).letBeDate).toBe('2026-10-20');
+  });
+
+  it('setSetting with null clears the key', async () => {
+    await setSetting(mockDb as any, 'letBeDate', null);
+    expect(mockDb.runAsync).toHaveBeenCalledWith('DELETE FROM settings WHERE key = ?', ['let_be_date']);
   });
 });

@@ -1,4 +1,4 @@
-import { formatDayLabel, minutesOf, parseLogDate, todayString, toLogDate } from '../dates';
+import { formatDayLabel, minutesOf, parseLogDate, previousDay, todayString, toLogDate } from '../dates';
 
 describe('dates', () => {
   it('toLogDate uses local time and zero-pads', () => {
@@ -27,5 +27,14 @@ describe('dates', () => {
   it('formatDayLabel matches the design', () => {
     expect(formatDayLabel(new Date(2026, 9, 19))).toBe('Monday, 19 October');
     expect(formatDayLabel(new Date(2026, 0, 1))).toBe('Thursday, 1 January');
+  });
+});
+
+describe('previousDay', () => {
+  it('steps back one day across month and year boundaries', () => {
+    expect(previousDay('2026-10-20')).toBe('2026-10-19');
+    expect(previousDay('2026-11-01')).toBe('2026-10-31');
+    expect(previousDay('2026-01-01')).toBe('2025-12-31');
+    expect(previousDay('2028-03-01')).toBe('2028-02-29');
   });
 });

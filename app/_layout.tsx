@@ -49,7 +49,9 @@ export default function RootLayout(): ReactElement | null {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.linen }}>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.linen } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.linen } }}>
+        <Stack.Screen name="checkin/[effortId]" options={{ presentation: 'transparentModal', animation: 'fade' }} />
+      </Stack>
     </GestureHandlerRootView>
   );
 }

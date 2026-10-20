@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS: Settings = {
   workEnd: '18:00',
   remindersOn: true,
   onboarded: false,
+  letBeDate: null,
 };
 
 const KEYS: Record<keyof Settings, string> = {
@@ -13,6 +14,7 @@ const KEYS: Record<keyof Settings, string> = {
   workEnd: 'work_end',
   remindersOn: 'reminders_on',
   onboarded: 'onboarded',
+  letBeDate: 'let_be_date',
 };
 
 interface SettingRow {
@@ -30,6 +32,7 @@ function rowsToSettings(rows: SettingRow[]): Settings {
     workEnd: map.get(KEYS.workEnd) ?? DEFAULT_SETTINGS.workEnd,
     remindersOn: flag(KEYS.remindersOn, DEFAULT_SETTINGS.remindersOn),
     onboarded: flag(KEYS.onboarded, DEFAULT_SETTINGS.onboarded),
+    letBeDate: map.get(KEYS.letBeDate) ?? DEFAULT_SETTINGS.letBeDate,
   };
 }
 
@@ -43,6 +46,10 @@ export async function setSetting<K extends keyof Settings>(
   key: K,
   value: Settings[K],
 ): Promise<void> {
+  if (value === null) {
+    await db.runAsync('DELETE FROM settings WHERE key = ?', [KEYS[key]]);
+    return;
+  }
   let stored: string;
   if (typeof value === 'boolean') {
     stored = value ? '1' : '0';

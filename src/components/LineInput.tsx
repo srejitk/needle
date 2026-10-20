@@ -5,12 +5,13 @@ import { AppText } from './AppText';
 
 export type LineInputRef = ComponentRef<typeof TextInput>;
 
-type Size = 'headline' | 'field' | 'floor';
+type Size = 'headline' | 'field' | 'floor' | 'note';
 
 const SIZES: Record<Size, { fontSize: number; lineHeight: number; paddingBottom: number }> = {
   headline: { fontSize: 28, lineHeight: 38, paddingBottom: 12 },
   field: { fontSize: 22, lineHeight: 32, paddingBottom: 8 },
   floor: { fontSize: 28, lineHeight: 38, paddingBottom: 8 },
+  note: { fontSize: 19, lineHeight: 28, paddingBottom: 10 },
 };
 
 interface Props {
@@ -27,6 +28,7 @@ interface Props {
   accentAlways?: boolean;
   inputRef?: Ref<LineInputRef>;
   autoFocus?: boolean;
+  maxLength?: number;
   returnKeyType?: TextInputProps['returnKeyType'];
   onSubmitEditing?: () => void;
   /** Dismiss the keyboard on submit (last field). */
@@ -45,6 +47,7 @@ export function LineInput({
   accentAlways = false,
   inputRef,
   autoFocus,
+  maxLength,
   returnKeyType,
   onSubmitEditing,
   dismissOnSubmit = false,
@@ -76,6 +79,7 @@ export function LineInput({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           autoFocus={autoFocus}
+          maxLength={maxLength}
           multiline
           submitBehavior={dismissOnSubmit ? 'blurAndSubmit' : 'submit'}
           returnKeyType={returnKeyType}
@@ -88,7 +92,7 @@ export function LineInput({
             margin: 0,
             includeFontPadding: false,
             textAlignVertical: 'top',
-            fontFamily: value ? fontFamilies.display : fontFamilies.displayItalic,
+            fontFamily: value && size !== 'note' ? fontFamilies.display : fontFamilies.displayItalic,
             // The floor's example is shown smaller so it stays on one line.
             fontSize: value || size !== 'floor' ? metrics.fontSize : 22,
             lineHeight: metrics.lineHeight,

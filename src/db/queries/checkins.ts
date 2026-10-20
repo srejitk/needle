@@ -81,6 +81,23 @@ export async function getCheckinsForDate(db: SQLiteDatabase, logDate: string): P
   return rows.map(rowToCheckin);
 }
 
+export async function countCheckinsOn(db: SQLiteDatabase, logDate: string): Promise<number> {
+  const row = await db.getFirstAsync<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM checkins WHERE log_date = ?',
+    [logDate],
+  );
+  return row?.n ?? 0;
+}
+
+/** True when any check-in exists on a date strictly before `logDate`. */
+export async function hasCheckinsBefore(db: SQLiteDatabase, logDate: string): Promise<boolean> {
+  const row = await db.getFirstAsync<{ found: number }>(
+    'SELECT 1 AS found FROM checkins WHERE log_date < ? LIMIT 1',
+    [logDate],
+  );
+  return row != null;
+}
+
 /**
  * Check-ins for the `limitDays` most recent days that have any, strictly before
  * `beforeDate`, newest first. Pass tomorrow's date to include today.

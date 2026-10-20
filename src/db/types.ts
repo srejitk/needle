@@ -60,4 +60,6 @@ export interface Settings {
   workEnd: string;
   remindersOn: boolean;
   onboarded: boolean;
+  /** 'YYYY-MM-DD' of the day the person chose to let be; null when never. */
+  letBeDate: string | null;
 }

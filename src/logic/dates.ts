@@ -33,3 +33,10 @@ export function parseLogDate(logDate: string): Date {
 export function formatDayLabel(date: Date): string {
   return `${WEEKDAYS[date.getDay()]}, ${date.getDate()} ${MONTHS[date.getMonth()]}`;
 }
+
+/** The calendar day before 'YYYY-MM-DD', as 'YYYY-MM-DD'. */
+export function previousDay(logDate: string): string {
+  const d = parseLogDate(logDate);
+  d.setDate(d.getDate() - 1);
+  return toLogDate(d);
+}

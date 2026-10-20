@@ -1,9 +1,11 @@
 import { makeMockDb } from '../../../testing/mockDb';
 import {
+  countCheckinsOn,
   deleteCheckin,
   getCheckinById,
   getCheckinsForDate,
   getThreadPage,
+  hasCheckinsBefore,
   upsertCheckin,
 } from '../checkins';
 
@@ -86,5 +88,29 @@ describe('checkins queries', () => {
       areaColor: '#C08A86',
       smallestText: 'ss',
     });
+  });
+
+  it('countCheckinsOn returns the count for the date', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce({ n: 3 });
+    expect(await countCheckinsOn(mockDb as any, '2026-10-19')).toBe(3);
+    expect(mockDb.getFirstAsync.mock.calls[0][1]).toEqual(['2026-10-19']);
+  });
+
+  it('countCheckinsOn is 0 when there is no row', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce(null);
+    expect(await countCheckinsOn(mockDb as any, '2026-10-19')).toBe(0);
+  });
+
+  it('hasCheckinsBefore is true when a row exists strictly before the date', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce({ found: 1 });
+    expect(await hasCheckinsBefore(mockDb as any, '2026-10-20')).toBe(true);
+    const [sql, params] = mockDb.getFirstAsync.mock.calls[0];
+    expect(sql).toContain('log_date < ?');
+    expect(params).toEqual(['2026-10-20']);
+  });
+
+  it('hasCheckinsBefore is false when nothing is found', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce(null);
+    expect(await hasCheckinsBefore(mockDb as any, '2026-10-20')).toBe(false);
   });
 });
