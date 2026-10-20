@@ -4,6 +4,7 @@ import {
   deleteCheckin,
   getCheckinById,
   getCheckinsForDate,
+  getThreadEntry,
   getThreadPage,
   hasCheckinsBefore,
   upsertCheckin,
@@ -88,6 +89,31 @@ describe('checkins queries', () => {
       areaColor: '#C08A86',
       smallestText: 'ss',
     });
+  });
+
+  it('getThreadEntry joins effort + area and maps the row', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce({
+      ...row,
+      note: 'Walked',
+      area_id: 'health',
+      area_name: 'Health',
+      area_color: '#86A08A',
+      full_text: 'f',
+      small_text: 's',
+      smallest_text: 'ss',
+    });
+    const entry = await getThreadEntry(mockDb as any, 'c1');
+    const [sql, params] = mockDb.getFirstAsync.mock.calls[0];
+    expect(sql).toContain('JOIN efforts');
+    expect(sql).toContain('JOIN areas');
+    expect(sql).toContain('WHERE c.id = ?');
+    expect(params).toEqual(['c1']);
+    expect(entry).toMatchObject({ id: 'c1', note: 'Walked', areaName: 'Health', fullText: 'f' });
+  });
+
+  it('getThreadEntry returns null when missing', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce(null);
+    expect(await getThreadEntry(mockDb as any, 'x')).toBeNull();
   });
 
   it('countCheckinsOn returns the count for the date', async () => {

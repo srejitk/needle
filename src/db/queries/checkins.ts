@@ -98,6 +98,18 @@ export async function hasCheckinsBefore(db: SQLiteDatabase, logDate: string): Pr
   return row != null;
 }
 
+const THREAD_SELECT = `SELECT c.*, e.area_id, e.full_text, e.small_text, e.smallest_text,
+            a.name AS area_name, a.color AS area_color
+     FROM checkins c
+     JOIN efforts e ON e.id = c.effort_id
+     JOIN areas a ON a.id = e.area_id`;
+
+/** One check-in with its effort and area, for A memory. */
+export async function getThreadEntry(db: SQLiteDatabase, id: string): Promise<ThreadEntry | null> {
+  const row = await db.getFirstAsync<ThreadEntryRow>(`${THREAD_SELECT} WHERE c.id = ?`, [id]);
+  return row ? rowToThreadEntry(row) : null;
+}
+
 /**
  * Check-ins for the `limitDays` most recent days that have any, strictly before
  * `beforeDate`, newest first. Pass tomorrow's date to include today.
@@ -108,11 +120,7 @@ export async function getThreadPage(
   limitDays: number,
 ): Promise<ThreadEntry[]> {
   const rows = await db.getAllAsync<ThreadEntryRow>(
-    `SELECT c.*, e.area_id, e.full_text, e.small_text, e.smallest_text,
-            a.name AS area_name, a.color AS area_color
-     FROM checkins c
-     JOIN efforts e ON e.id = c.effort_id
-     JOIN areas a ON a.id = e.area_id
+    `${THREAD_SELECT}
      WHERE c.log_date IN (
        SELECT DISTINCT log_date FROM checkins WHERE log_date < ?
        ORDER BY log_date DESC LIMIT ?

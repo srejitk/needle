@@ -30,8 +30,17 @@ export default function RootLayout(): ReactElement | null {
 
   useEffect(() => {
     initDB()
-      .then(db => runMigrations(db))
+      .then(async db => {
+        await runMigrations(db);
+        return db;
+      })
       // Settings decide where index sends you, so load them before the splash hides.
+      .then(async db => {
+        if (__DEV__ && process.env.EXPO_PUBLIC_SEED_THREAD === '1') {
+          const { seedThread } = await import('../src/dev/seedThread');
+          await seedThread(db);
+        }
+      })
       .then(() => useSettingsStore.getState().load())
       .then(() => setDbReady(true))
       .catch(e => setDbError(e instanceof Error ? e : new Error(String(e))));

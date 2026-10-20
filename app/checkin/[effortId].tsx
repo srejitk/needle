@@ -10,9 +10,10 @@ import { AreaLabel } from '../../src/components/AreaLabel';
 import { LineInput } from '../../src/components/LineInput';
 import { Screen } from '../../src/components/Screen';
 import { SoftButton } from '../../src/components/SoftButton';
-import type { Effort, Size } from '../../src/db/types';
+import type { Size } from '../../src/db/types';
 import { useClock } from '../../src/hooks/useClock';
 import { nowState, sentenceFor, sortEffortsByArea } from '../../src/logic/now';
+import { SIZE_ORDER, sizeLabel, sizeText } from '../../src/logic/sizes';
 import { useKeyboardHeight } from '../../src/onboarding/useKeyboardHeight';
 import { useAreaStore } from '../../src/store/useAreaStore';
 import { useCheckinStore } from '../../src/store/useCheckinStore';
@@ -24,14 +25,6 @@ const ACK_FADE_MS = 400;
 const ACK_HOLD_MS = 1800;
 const NOTE_MAX = 140;
 const DEFAULT_SIZE: Size = 'small';
-
-const SIZE_LABELS: Record<Size, string> = { full: 'Full', small: 'Small', smallest: 'Smallest' };
-const SIZE_ORDER: Size[] = ['full', 'small', 'smallest'];
-
-function sizeText(effort: Effort, size: Size): string {
-  if (size === 'full') return effort.fullText;
-  return size === 'small' ? effort.smallText : effort.smallestText;
-}
 
 function parseSize(value: string | string[] | undefined): Size | null {
   const v = Array.isArray(value) ? value[0] : value;
@@ -182,7 +175,7 @@ export default function CheckinScreen(): ReactElement | null {
               {SIZE_ORDER.map(s => (
                 <SizeRow
                   key={s}
-                  label={SIZE_LABELS[s]}
+                  label={sizeLabel(s)}
                   text={sizeText(effort, s)}
                   selected={size === s}
                   color={area.color}

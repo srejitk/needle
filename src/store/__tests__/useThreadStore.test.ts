@@ -1,0 +1,95 @@
+import type { ThreadEntry } from '../../db/types';
+import { getThreadPage } from '../../db/queries/checkins';
+import { PAGE_DAYS, useThreadStore } from '../useThreadStore';
+
+jest.mock('../../db/client', () => ({ getDB: () => ({}) }));
+jest.mock('../../db/queries/checkins', () => ({ getThreadPage: jest.fn() }));
+jest.mock('../../logic/dates', () => ({
+  ...jest.requireActual('../../logic/dates'),
+  todayString: () => '2026-10-20',
+}));
+
+const mockPage = getThreadPage as jest.Mock;
+
+function entries(dates: string[]): ThreadEntry[] {
+  return dates.map(logDate => ({ id: `c-${logDate}`, logDate }) as ThreadEntry);
+}
+
+function days(count: number, from = 19): string[] {
+  return Array.from({ length: count }, (_, i) => `2026-09-${String(from - i).padStart(2, '0')}`);
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useThreadStore.setState({ entries: [], oldestLoaded: null, reachedEnd: false, loaded: false });
+});
+
+describe('useThreadStore', () => {
+  it('loadFirst asks for tomorrow and a page of days plus today', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
+    await useThreadStore.getState().loadFirst();
+    expect(mockPage).toHaveBeenCalledWith({}, '2026-10-21', PAGE_DAYS + 1);
+    const state = useThreadStore.getState();
+    expect(state.loaded).toBe(true);
+    expect(state.reachedEnd).toBe(false);
+    expect(state.oldestLoaded).toBe('2026-09-05');
+  });
+
+  it('reaches the end when fewer days come back', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(3)));
+    await useThreadStore.getState().loadFirst();
+    expect(useThreadStore.getState().reachedEnd).toBe(true);
+  });
+
+  it('loadMore pages before the oldest loaded day and appends', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
+    await useThreadStore.getState().loadFirst();
+    mockPage.mockResolvedValueOnce(entries(['2026-08-30', '2026-08-29']));
+    await useThreadStore.getState().loadMore();
+    expect(mockPage).toHaveBeenLastCalledWith({}, '2026-09-05', PAGE_DAYS);
+    const state = useThreadStore.getState();
+    expect(state.entries).toHaveLength(PAGE_DAYS + 3);
+    expect(state.oldestLoaded).toBe('2026-08-29');
+    expect(state.reachedEnd).toBe(true);
+  });
+
+  it('does not load more once the end is reached', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(2)));
+    await useThreadStore.getState().loadFirst();
+    await useThreadStore.getState().loadMore();
+    expect(mockPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a second loadMore while one is running', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
+    await useThreadStore.getState().loadFirst();
+    let release: (value: ThreadEntry[]) => void = () => undefined;
+    mockPage.mockReturnValueOnce(new Promise<ThreadEntry[]>(resolve => (release = resolve)));
+    const first = useThreadStore.getState().loadMore();
+    await useThreadStore.getState().loadMore();
+    release(entries(['2026-08-30']));
+    await first;
+    expect(mockPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('refresh reloads at least as many days as are on screen', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
+    await useThreadStore.getState().loadFirst();
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
+    await useThreadStore.getState().refresh();
+    expect(mockPage).toHaveBeenLastCalledWith({}, '2026-10-21', PAGE_DAYS + 1);
+  });
+
+  it('drops a stale loadMore when a refresh lands first', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
+    await useThreadStore.getState().loadFirst();
+    let release: (value: ThreadEntry[]) => void = () => undefined;
+    mockPage.mockReturnValueOnce(new Promise<ThreadEntry[]>(resolve => (release = resolve)));
+    const more = useThreadStore.getState().loadMore();
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
+    await useThreadStore.getState().refresh();
+    release(entries(['2026-08-30']));
+    await more;
+    expect(useThreadStore.getState().entries).toHaveLength(PAGE_DAYS + 1);
+  });
+});

@@ -1,10 +1,10 @@
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTHS = [
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-function pad(n: number): string {
+export function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
 
@@ -38,5 +38,12 @@ export function formatDayLabel(date: Date): string {
 export function previousDay(logDate: string): string {
   const d = parseLogDate(logDate);
   d.setDate(d.getDate() - 1);
+  return toLogDate(d);
+}
+
+/** The calendar day after 'YYYY-MM-DD', as 'YYYY-MM-DD'. */
+export function nextDay(logDate: string): string {
+  const d = parseLogDate(logDate);
+  d.setDate(d.getDate() + 1);
   return toLogDate(d);
 }
