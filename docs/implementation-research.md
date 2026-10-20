@@ -88,3 +88,8 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 - Thread performance with many days: virtualise with FlashList and draw the thread per row segment, not one giant path.
 - Inexact reminders can drift by several minutes on some phones (fine for "around 7:00"). Revisit only if it annoys you.
 - Fraunces Light on cheap Android screens: check readability at 13–14px. The design keeps body text at 18px+.
+
+## 8. Notes from step 6 (photos)
+
+- TODO (step 8): exclude `files/photos/` from Android Auto Backup (`dataExtractionRules` / `fullBackupContent`); the folder holds prints (`<id>.jpg`) and thumbs (`<id>_t.jpg`). The DB stores file names only.
+- The image-picker plugin is set with `photosPermission/cameraPermission/microphonePermission: false`: no CAMERA or RECORD_AUDIO; the system photo picker needs no media permission.

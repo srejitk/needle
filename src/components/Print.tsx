@@ -1,0 +1,58 @@
+import { Image } from 'expo-image';
+import type { ReactElement } from 'react';
+import { View } from 'react-native';
+import { photoUri } from '../photos/photoUri';
+import { colors } from '../theme/tokens';
+
+interface Props {
+  /** File name in the photos folder (the thumb on the thread, the print in A memory). */
+  fileName: string;
+  /** Outer size, border included. */
+  width: number;
+  height: number;
+  border: number;
+  radius: number;
+  /** Degrees; derive it from the photo with `tiltFor` so a print always hangs the same way. */
+  tilt: number;
+  accessibilityLabel?: string;
+}
+
+/** A photo with a white border, a soft shadow and a slight tilt. */
+export function Print({
+  fileName,
+  width,
+  height,
+  border,
+  radius,
+  tilt,
+  accessibilityLabel,
+}: Props): ReactElement {
+  return (
+    <View
+      accessible={accessibilityLabel != null}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole={accessibilityLabel != null ? 'image' : undefined}
+      style={{
+        width,
+        height,
+        padding: border,
+        borderRadius: radius,
+        backgroundColor: colors.print,
+        transform: [{ rotate: `${tilt}deg` }],
+        shadowColor: colors.stone,
+        shadowOpacity: 0.1,
+        shadowRadius: 3,
+        shadowOffset: { width: 0, height: 1 },
+        elevation: 1.5,
+      }}
+    >
+      <Image
+        source={{ uri: photoUri(fileName) }}
+        style={{ flex: 1, backgroundColor: colors.hairline }}
+        contentFit="cover"
+        transition={300}
+        cachePolicy="memory-disk"
+      />
+    </View>
+  );
+}

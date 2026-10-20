@@ -1,15 +1,22 @@
-import type { ThreadEntry } from '../../db/types';
+import type { Photo, ThreadEntry } from '../../db/types';
 import { getThreadPage } from '../../db/queries/checkins';
+import { getPhotosForCheckins } from '../../db/queries/photos';
 import { PAGE_DAYS, useThreadStore } from '../useThreadStore';
 
 jest.mock('../../db/client', () => ({ getDB: () => ({}) }));
 jest.mock('../../db/queries/checkins', () => ({ getThreadPage: jest.fn() }));
+jest.mock('../../db/queries/photos', () => ({ getPhotosForCheckins: jest.fn(async () => []) }));
 jest.mock('../../logic/dates', () => ({
   ...jest.requireActual('../../logic/dates'),
   todayString: () => '2026-10-20',
 }));
 
 const mockPage = getThreadPage as jest.Mock;
+const mockPhotos = getPhotosForCheckins as jest.Mock;
+
+function photo(id: string, checkinId: string, sort: number): Photo {
+  return { id, checkinId, sort } as Photo;
+}
 
 function entries(dates: string[]): ThreadEntry[] {
   return dates.map(logDate => ({ id: `c-${logDate}`, logDate }) as ThreadEntry);
@@ -21,7 +28,7 @@ function days(count: number, from = 19): string[] {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useThreadStore.setState({ entries: [], oldestLoaded: null, reachedEnd: false, loaded: false });
+  useThreadStore.setState({ entries: [], photosByCheckin: {}, oldestLoaded: null, reachedEnd: false, loaded: false });
 });
 
 describe('useThreadStore', () => {
@@ -91,5 +98,30 @@ describe('useThreadStore', () => {
     release(entries(['2026-08-30']));
     await more;
     expect(useThreadStore.getState().entries).toHaveLength(PAGE_DAYS + 1);
+  });
+
+  it('attaches photos to their check-ins on load', async () => {
+    mockPage.mockResolvedValueOnce(entries(['2026-10-19', '2026-10-18']));
+    mockPhotos.mockResolvedValueOnce([
+      photo('p1', 'c-2026-10-19', 0),
+      photo('p2', 'c-2026-10-19', 1),
+      photo('p3', 'c-2026-10-18', 0),
+    ]);
+    await useThreadStore.getState().loadFirst();
+    expect(mockPhotos).toHaveBeenCalledWith({}, ['c-2026-10-19', 'c-2026-10-18']);
+    const { photosByCheckin } = useThreadStore.getState();
+    expect(photosByCheckin['c-2026-10-19'].map(p => p.id)).toEqual(['p1', 'p2']);
+    expect(photosByCheckin['c-2026-10-18'].map(p => p.id)).toEqual(['p3']);
+  });
+
+  it('keeps earlier photos when a later page loads', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
+    mockPhotos.mockResolvedValueOnce([photo('p1', 'c-2026-09-19', 0)]);
+    await useThreadStore.getState().loadFirst();
+    mockPage.mockResolvedValueOnce(entries(['2026-08-30']));
+    mockPhotos.mockResolvedValueOnce([photo('p9', 'c-2026-08-30', 0)]);
+    await useThreadStore.getState().loadMore();
+    const { photosByCheckin } = useThreadStore.getState();
+    expect(Object.keys(photosByCheckin).sort()).toEqual(['c-2026-08-30', 'c-2026-09-19']);
   });
 });

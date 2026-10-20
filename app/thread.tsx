@@ -29,6 +29,7 @@ export default function ThreadScreen(): ReactElement {
   const insets = useSafeAreaInsets();
   const clock = useClock();
   const entries = useThreadStore(s => s.entries);
+  const photosByCheckin = useThreadStore(s => s.photosByCheckin);
   const oldestLoaded = useThreadStore(s => s.oldestLoaded);
   const reachedEnd = useThreadStore(s => s.reachedEnd);
   const loaded = useThreadStore(s => s.loaded);
@@ -68,7 +69,14 @@ export default function ThreadScreen(): ReactElement {
           );
         case 'entry': {
           const first = items[index - 1]?.kind !== 'entry';
-          return <EntryRow entry={item.entry} paddingTop={first ? FIRST_ENTRY_GAP : ENTRY_GAP} onPress={openMemory} />;
+          return (
+            <EntryRow
+              entry={item.entry}
+              photos={photosByCheckin[item.entry.id]}
+              paddingTop={first ? FIRST_ENTRY_GAP : ENTRY_GAP}
+              onPress={openMemory}
+            />
+          );
         }
         case 'empty':
           return <EmptyRow />;
@@ -76,7 +84,7 @@ export default function ThreadScreen(): ReactElement {
           return <StillOpenRow />;
       }
     },
-    [items, insets.top, isEmpty, openMemory],
+    [items, insets.top, isEmpty, openMemory, photosByCheckin],
   );
 
   return (
@@ -86,7 +94,9 @@ export default function ThreadScreen(): ReactElement {
           data={items}
           renderItem={renderItem}
           keyExtractor={item => item.key}
-          getItemType={item => item.kind}
+          getItemType={item =>
+            item.kind === 'entry' && photosByCheckin[item.entry.id] ? 'entryWithPhoto' : item.kind
+          }
           onEndReached={loadMore}
           onEndReachedThreshold={1.5}
           ListFooterComponent={reachedEnd && hasHistory ? <EndRow /> : null}

@@ -2,13 +2,15 @@ import type { ReactElement, ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import type { ThreadEntry } from '../db/types';
+import type { Photo, ThreadEntry } from '../db/types';
 import { useThreadTextWidth } from '../hooks/useThreadTextWidth';
+import { extraCount, tiltFor } from '../logic/photos';
 import { entryText, type ChapterItem } from '../logic/thread';
 import { colors, fontFamilies, typeScale } from '../theme/tokens';
 import { THREAD_TEXT_X, THREAD_X } from '../theme/thread';
 import { AppText } from './AppText';
 import { AreaGlyph } from './AreaGlyph';
+import { Print } from './Print';
 import { THREAD_COLOR, ThreadFrame } from './ThreadSegment';
 
 const FADE_MS = 300;
@@ -72,16 +74,24 @@ export function ChapterRow({ chapter, paddingTop, threadFromTick = false }: Chap
 
 interface EntryRowProps {
   entry: ThreadEntry;
+  /** The entry's photos, in order; the first hangs under the text as a print. */
+  photos?: Photo[];
   paddingTop: number;
   onPress: (entry: ThreadEntry) => void;
 }
 
 const GLYPH_SIZE = 18;
 const GLYPH_CENTER = 22;
+const PRINT_WIDTH = 132;
+const PRINT_HEIGHT = 96;
+const PRINT_BORDER = 6;
+const PRINT_GAP = 14;
 
-export function EntryRow({ entry, paddingTop, onPress }: EntryRowProps): ReactElement {
+export function EntryRow({ entry, photos, paddingTop, onPress }: EntryRowProps): ReactElement {
   const textWidth = useThreadTextWidth();
   const text = entryText(entry);
+  const first = photos?.[0];
+  const extra = extraCount(photos?.length ?? 0);
   return (
     <FadeRow>
       <ThreadFrame seed={entry.id}>
@@ -104,6 +114,29 @@ export function EntryRow({ entry, paddingTop, onPress }: EntryRowProps): ReactEl
             <AppText variant="label">{entry.areaName}</AppText>
             <AppText style={entryTextStyle}>{text}</AppText>
           </View>
+          {first ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 18,
+                paddingTop: PRINT_GAP,
+                paddingBottom: 4,
+                paddingLeft: THREAD_TEXT_X + 4,
+              }}
+            >
+              <Print
+                fileName={first.thumbName}
+                width={PRINT_WIDTH}
+                height={PRINT_HEIGHT}
+                border={PRINT_BORDER}
+                radius={2}
+                tilt={tiltFor(first.id)}
+                accessibilityLabel="Photo"
+              />
+              {extra > 0 ? <AppText variant="label">{`+${extra}`}</AppText> : null}
+            </View>
+          ) : null}
         </Pressable>
       </ThreadFrame>
     </FadeRow>

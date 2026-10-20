@@ -1,0 +1,72 @@
+import { makeMockDb } from '../../testing/mockDb';
+import { upsertCheckin, deleteCheckin } from '../../db/queries/checkins';
+import { addPhoto, deletePhotosForCheckin, getPhotosForCheckins } from '../../db/queries/photos';
+import type { Checkin, Photo } from '../../db/types';
+import { deletePhotoFiles, storePhotos } from '../../photos/storePhotos';
+import { useCheckinStore } from '../useCheckinStore';
+
+const mockDb = makeMockDb();
+jest.mock('../../db/client', () => ({ getDB: () => mockDb }));
+jest.mock('../../db/queries/checkins', () => ({
+  upsertCheckin: jest.fn(),
+  deleteCheckin: jest.fn(),
+  getCheckinsForDate: jest.fn(async () => []),
+  countCheckinsOn: jest.fn(async () => 0),
+  hasCheckinsBefore: jest.fn(async () => false),
+}));
+jest.mock('../../db/queries/photos', () => ({
+  addPhoto: jest.fn(),
+  deletePhotosForCheckin: jest.fn(),
+  getPhotosForCheckins: jest.fn(async () => []),
+}));
+jest.mock('../../photos/storePhotos', () => ({ storePhotos: jest.fn(), deletePhotoFiles: jest.fn() }));
+
+const checkin = { id: 'c1' } as Checkin;
+const oldPhoto = { id: 'old', checkinId: 'c1', fileName: 'old.jpg', thumbName: 'old_t.jpg' } as Photo;
+const stored = { id: 'f1', fileName: 'f1.jpg', thumbName: 'f1_t.jpg', width: 1600, height: 1200 };
+const picked = [{ uri: 'file:///x.jpg', width: 4000, height: 3000 }];
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (upsertCheckin as jest.Mock).mockResolvedValue(checkin);
+  (storePhotos as jest.Mock).mockResolvedValue([stored]);
+  (addPhoto as jest.Mock).mockImplementation(async (_db, input) => ({ id: 'row', ...input }));
+  (getPhotosForCheckins as jest.Mock).mockResolvedValue([]);
+});
+
+describe('useCheckinStore.checkIn', () => {
+  it('stores files, replaces photo rows and drops replaced files', async () => {
+    (getPhotosForCheckins as jest.Mock).mockResolvedValueOnce([oldPhoto]);
+    const result = await useCheckinStore.getState().checkIn('e1', 'small', null, picked);
+    expect(storePhotos).toHaveBeenCalledWith(picked);
+    expect(deletePhotosForCheckin).toHaveBeenCalledWith(mockDb, 'c1');
+    expect(addPhoto).toHaveBeenCalledWith(
+      mockDb,
+      expect.objectContaining({ checkinId: 'c1', fileName: 'f1.jpg', thumbName: 'f1_t.jpg', sort: 0 }),
+    );
+    expect(deletePhotoFiles).toHaveBeenCalledWith([oldPhoto]);
+    expect(result.photos).toHaveLength(1);
+  });
+
+  it('leaves photos alone when none are passed', async () => {
+    await useCheckinStore.getState().checkIn('e1', 'small', null, null);
+    expect(storePhotos).not.toHaveBeenCalled();
+    expect(deletePhotosForCheckin).not.toHaveBeenCalled();
+    expect(deletePhotoFiles).toHaveBeenCalledWith([]);
+  });
+
+  it('removes the new files when the database write fails', async () => {
+    (upsertCheckin as jest.Mock).mockRejectedValueOnce(new Error('db'));
+    await expect(useCheckinStore.getState().checkIn('e1', 'small', null, picked)).rejects.toThrow('db');
+    expect(deletePhotoFiles).toHaveBeenCalledWith([stored]);
+  });
+});
+
+describe('useCheckinStore.undo', () => {
+  it('deletes the check-in and its photo files', async () => {
+    (getPhotosForCheckins as jest.Mock).mockResolvedValueOnce([oldPhoto]);
+    await useCheckinStore.getState().undo('c1');
+    expect(deleteCheckin).toHaveBeenCalledWith(mockDb, 'c1');
+    expect(deletePhotoFiles).toHaveBeenCalledWith([oldPhoto]);
+  });
+});

@@ -6,6 +6,7 @@ export const colors = {
   fog: '#8A8F94',
   hairline: '#E2DDD5',
   rule: '#D4CEC4',
+  print: '#FAF8F4',
   pillBorder: '#CFC9BF',
   inkMuted: '#6B7075',
   work: '#6E8196',
