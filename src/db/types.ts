@@ -17,6 +17,8 @@ export interface Effort {
   smallestText: string;
   /** 'HH:MM' */
   defaultTime: string;
+  /** What the person wants to keep moving here (asked during onboarding). */
+  intent: string | null;
   createdAt: string;
   archivedAt: string | null;
 }

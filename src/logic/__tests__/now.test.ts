@@ -8,6 +8,7 @@ const effort = (areaId: AreaId, defaultTime: string, id: string = areaId): Effor
   smallText: `${id} small`,
   smallestText: `${id} smallest`,
   defaultTime,
+  intent: null,
   createdAt: '2026-10-01T00:00:00.000Z',
   archivedAt: null,
 });

@@ -4,6 +4,7 @@ import {
   createEffort,
   getActiveEfforts,
   getEffortById,
+  replaceEffort,
   updateEffort,
 } from '../efforts';
 
@@ -19,6 +20,7 @@ const row = {
   small_text: 'Text Anu',
   smallest_text: 'Send a heart',
   default_time: '19:00',
+  intent: 'Time with Anu',
   created_at: '2026-10-01T00:00:00.000Z',
   archived_at: null,
 };
@@ -36,10 +38,17 @@ describe('efforts queries', () => {
         smallText: 'Text Anu',
         smallestText: 'Send a heart',
         defaultTime: '19:00',
+        intent: 'Time with Anu',
         createdAt: '2026-10-01T00:00:00.000Z',
         archivedAt: null,
       },
     ]);
+  });
+
+  it('maps a missing intent to null', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([{ ...row, intent: null }]);
+    const [effort] = await getActiveEfforts(mockDb as any);
+    expect(effort.intent).toBeNull();
   });
 
   it('getEffortById returns null when missing', async () => {
@@ -63,9 +72,44 @@ describe('efforts queries', () => {
     expect(archiveParams[1]).toBe('love');
     const [insertSql, insertParams] = mockDb.runAsync.mock.calls[1];
     expect(insertSql).toContain('INSERT INTO efforts');
+    expect(insertSql).toContain('intent');
     expect(insertParams.slice(0, 6)).toEqual(['uuid-1', 'love', 'a', 'b', 'c', '07:00']);
+    expect(insertParams[7]).toBeNull();
     expect(created.id).toBe('uuid-1');
+    expect(created.intent).toBeNull();
     expect(created.archivedAt).toBeNull();
+  });
+
+  it('createEffort stores the intent when given', async () => {
+    const created = await createEffort(mockDb as any, {
+      areaId: 'health',
+      fullText: 'a',
+      smallText: 'b',
+      smallestText: 'c',
+      defaultTime: '07:00',
+      intent: 'Getting strong again',
+    });
+    expect(mockDb.runAsync.mock.calls[1][1][7]).toBe('Getting strong again');
+    expect(created.intent).toBe('Getting strong again');
+  });
+
+  it('replaceEffort opens no transaction of its own', async () => {
+    await replaceEffort(mockDb as any, {
+      areaId: 'money',
+      fullText: 'a',
+      smallText: 'b',
+      smallestText: 'c',
+      defaultTime: '19:30',
+    });
+    expect(mockDb.withTransactionAsync).not.toHaveBeenCalled();
+    expect(mockDb.runAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('updateEffort can set the intent', async () => {
+    await updateEffort(mockDb as any, 'e1', { intent: 'New focus' });
+    const [sql, params] = mockDb.runAsync.mock.calls[0];
+    expect(sql).toBe('UPDATE efforts SET intent = ? WHERE id = ?');
+    expect(params).toEqual(['New focus', 'e1']);
   });
 
   it('updateEffort only sets provided fields', async () => {

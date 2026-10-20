@@ -9,6 +9,7 @@ interface EffortRow {
   small_text: string;
   smallest_text: string;
   default_time: string;
+  intent: string | null;
   created_at: string;
   archived_at: string | null;
 }
@@ -21,6 +22,7 @@ function rowToEffort(row: EffortRow): Effort {
     smallText: row.small_text,
     smallestText: row.smallest_text,
     defaultTime: row.default_time,
+    intent: row.intent ?? null,
     createdAt: row.created_at,
     archivedAt: row.archived_at ?? null,
   };
@@ -32,6 +34,8 @@ export interface EffortInput {
   smallText: string;
   smallestText: string;
   defaultTime: string;
+  /** What the person wants to keep moving in this area. */
+  intent?: string | null;
 }
 
 export async function getActiveEfforts(db: SQLiteDatabase): Promise<Effort[]> {
@@ -46,22 +50,34 @@ export async function getEffortById(db: SQLiteDatabase, id: string): Promise<Eff
   return row ? rowToEffort(row) : null;
 }
 
-/** Archives the area's current active effort (if any), then inserts the new one. */
-export async function createEffort(db: SQLiteDatabase, input: EffortInput): Promise<Effort> {
+/**
+ * Archives the area's current active effort (if any), then inserts the new one.
+ * Opens no transaction of its own, so callers can group several efforts in one.
+ */
+export async function replaceEffort(db: SQLiteDatabase, input: EffortInput): Promise<Effort> {
   const id = randomUUID();
   const now = new Date().toISOString();
+  const intent = input.intent ?? null;
+  await db.runAsync(
+    'UPDATE efforts SET archived_at = ? WHERE area_id = ? AND archived_at IS NULL',
+    [now, input.areaId],
+  );
+  await db.runAsync(
+    `INSERT INTO efforts (id, area_id, full_text, small_text, smallest_text, default_time, created_at, intent)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, input.areaId, input.fullText, input.smallText, input.smallestText, input.defaultTime, now, intent],
+  );
+  return { id, ...input, intent, createdAt: now, archivedAt: null };
+}
+
+/** Archives the area's current active effort (if any), then inserts the new one, atomically. */
+export async function createEffort(db: SQLiteDatabase, input: EffortInput): Promise<Effort> {
+  let created: Effort | undefined;
   await db.withTransactionAsync(async () => {
-    await db.runAsync(
-      'UPDATE efforts SET archived_at = ? WHERE area_id = ? AND archived_at IS NULL',
-      [now, input.areaId],
-    );
-    await db.runAsync(
-      `INSERT INTO efforts (id, area_id, full_text, small_text, smallest_text, default_time, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, input.areaId, input.fullText, input.smallText, input.smallestText, input.defaultTime, now],
-    );
+    created = await replaceEffort(db, input);
   });
-  return { id, ...input, createdAt: now, archivedAt: null };
+  if (!created) throw new Error('createEffort: transaction did not complete');
+  return created;
 }
 
 export async function updateEffort(
@@ -74,9 +90,10 @@ export async function updateEffort(
     smallText: 'small_text',
     smallestText: 'smallest_text',
     defaultTime: 'default_time',
+    intent: 'intent',
   };
   const sets: string[] = [];
-  const params: string[] = [];
+  const params: (string | null)[] = [];
   for (const [key, column] of Object.entries(columns)) {
     const value = fields[key as keyof typeof fields];
     if (value !== undefined) {

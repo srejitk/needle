@@ -12,6 +12,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { initDB } from '../src/db/client';
 import { runMigrations } from '../src/db/migrations';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 import { colors, fontFamilies } from '../src/theme/tokens';
 
 SplashScreen.preventAutoHideAsync();
@@ -30,6 +31,8 @@ export default function RootLayout(): ReactElement | null {
   useEffect(() => {
     initDB()
       .then(db => runMigrations(db))
+      // Settings decide where index sends you, so load them before the splash hides.
+      .then(() => useSettingsStore.getState().load())
       .then(() => setDbReady(true))
       .catch(e => setDbError(e instanceof Error ? e : new Error(String(e))));
   }, []);

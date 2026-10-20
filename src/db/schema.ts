@@ -75,3 +75,6 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('work_end', '18:00'),
   ('reminders_on', '1'),
   ('onboarded', '0')`;
+
+// Migration 2: the "what do you want to keep moving?" answer from onboarding.
+export const ADD_EFFORT_INTENT = 'ALTER TABLE efforts ADD COLUMN intent TEXT';

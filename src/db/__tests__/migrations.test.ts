@@ -27,6 +27,20 @@ describe('runMigrations', () => {
     expect(mockDb.withTransactionAsync).toHaveBeenCalledTimes(MIGRATIONS.length);
   });
 
+  it('migration 2 adds a nullable intent column to efforts', () => {
+    const m2 = MIGRATIONS.find(m => m.version === 2)!;
+    expect(m2.up).toEqual(['ALTER TABLE efforts ADD COLUMN intent TEXT']);
+    expect(MIGRATIONS.map(m => m.version)).toEqual([1, 2]);
+  });
+
+  it('upgrades a v1 database by running only migration 2', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce({ user_version: 1 });
+    await runMigrations(mockDb as any);
+    const sqls = mockDb.execAsync.mock.calls.map(c => c[0] as string);
+    expect(sqls).toEqual(['ALTER TABLE efforts ADD COLUMN intent TEXT', 'PRAGMA user_version = 2']);
+    expect(mockDb.withTransactionAsync).toHaveBeenCalledTimes(1);
+  });
+
   it('is a no-op when already at the latest version', async () => {
     mockDb.getFirstAsync.mockResolvedValueOnce({ user_version: MIGRATIONS.length });
     await runMigrations(mockDb as any);

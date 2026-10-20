@@ -9,6 +9,7 @@ import {
   CREATE_PHOTOS,
   CREATE_PHOTO_INDEXES,
   CREATE_SETTINGS,
+  ADD_EFFORT_INTENT,
   SEED_AREAS,
   SEED_SETTINGS,
 } from './schema';
@@ -33,6 +34,10 @@ export const MIGRATIONS: Migration[] = [
       SEED_AREAS,
       SEED_SETTINGS,
     ],
+  },
+  {
+    version: 2,
+    up: [ADD_EFFORT_INTENT],
   },
 ];
 

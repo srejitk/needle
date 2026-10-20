@@ -3,7 +3,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { AreaId } from '../db/types';
 import { colors } from '../theme/tokens';
 
-export type GlyphVariant = 'filled' | 'outline' | 'faint';
+export type GlyphVariant = 'filled' | 'outline' | 'active' | 'faint';
 
 interface Props {
   area: AreaId;
@@ -19,7 +19,7 @@ export function AreaGlyph({ area, size = 12, variant = 'filled' }: Props): React
   const filled = variant === 'filled';
   const paint = filled
     ? { fill: color }
-    : { fill: 'none', stroke: color, strokeWidth: 1.5, strokeLinejoin: 'round' as const };
+    : { fill: 'none', stroke: color, strokeWidth: variant === 'active' ? 2.2 : 1.5, strokeLinejoin: 'round' as const };
   const opacity = variant === 'faint' ? 0.7 : 1;
 
   return (
