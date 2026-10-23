@@ -2,7 +2,7 @@
   "expo": {
     "name": "Needle",
     "slug": "needle",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "needle",
@@ -21,7 +21,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 7
+      "versionCode": 8
     },
     "plugins": [
       "expo-router",
