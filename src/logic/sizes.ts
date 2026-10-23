@@ -2,7 +2,7 @@ import type { Effort, Size } from '../db/types';
 
 export const SIZE_ORDER: Size[] = ['full', 'small', 'smallest'];
 
-const SIZE_LABELS: Record<Size, string> = { full: 'Full', small: 'Small', smallest: 'Smallest' };
+const SIZE_LABELS: Record<Size, string> = { full: 'Good day', small: 'Ordinary day', smallest: 'Lowest day' };
 
 export function sizeLabel(size: Size): string {
   return SIZE_LABELS[size];

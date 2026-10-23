@@ -48,6 +48,11 @@ describe('useCheckinStore.checkIn', () => {
     expect(result.photos).toHaveLength(1);
   });
 
+  it('writes the given day instead of today', async () => {
+    await useCheckinStore.getState().checkIn('e1', 'small', 'late', null, '2026-01-02');
+    expect(upsertCheckin).toHaveBeenCalledWith(mockDb, 'e1', '2026-01-02', 'small', 'late');
+  });
+
   it('leaves photos alone when none are passed', async () => {
     await useCheckinStore.getState().checkIn('e1', 'small', null, null);
     expect(storePhotos).not.toHaveBeenCalled();
@@ -68,5 +73,41 @@ describe('useCheckinStore.undo', () => {
     await useCheckinStore.getState().undo('c1');
     expect(deleteCheckin).toHaveBeenCalledWith(mockDb, 'c1');
     expect(deletePhotoFiles).toHaveBeenCalledWith([oldPhoto]);
+  });
+});
+
+describe('useCheckinStore deferred removal', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('commits once after the grace period', async () => {
+    const s = useCheckinStore.getState();
+    s.scheduleRemoval('c1', 5000);
+    jest.advanceTimersByTime(4999);
+    expect(deleteCheckin).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    await Promise.resolve();
+    await s.commitRemoval('c1');
+    expect(deleteCheckin).toHaveBeenCalledTimes(1);
+  });
+
+  it('is cancelled by put it back', async () => {
+    const s = useCheckinStore.getState();
+    s.scheduleRemoval('c1', 5000);
+    expect(s.cancelRemoval('c1')).toBe(true);
+    jest.advanceTimersByTime(10000);
+    await s.commitRemoval('c1');
+    expect(deleteCheckin).not.toHaveBeenCalled();
+  });
+
+  it('commits immediately on unmount, and only once', async () => {
+    const s = useCheckinStore.getState();
+    s.scheduleRemoval('c1', 5000);
+    s.scheduleRemoval('c1', 5000);
+    await Promise.all([s.commitRemoval('c1'), s.commitRemoval('c1')]);
+    jest.advanceTimersByTime(10000);
+    await Promise.resolve();
+    expect(deleteCheckin).toHaveBeenCalledTimes(1);
+    expect(s.cancelRemoval('c1')).toBe(false);
   });
 });

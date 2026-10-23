@@ -7,6 +7,7 @@ import {
   getThreadEntry,
   getThreadPage,
   hasCheckinsBefore,
+  moveCheckinToEffort,
   upsertCheckin,
 } from '../checkins';
 
@@ -138,5 +139,14 @@ describe('checkins queries', () => {
   it('hasCheckinsBefore is false when nothing is found', async () => {
     mockDb.getFirstAsync.mockResolvedValueOnce(null);
     expect(await hasCheckinsBefore(mockDb as any, '2026-10-20')).toBe(false);
+  });
+});
+
+describe('moveCheckinToEffort', () => {
+  it("moves only the given day's check-in from one effort to another", async () => {
+    await moveCheckinToEffort(mockDb as any, 'old', 'new', '2026-10-21');
+    const [sql, params] = mockDb.runAsync.mock.calls[0];
+    expect(sql).toBe('UPDATE checkins SET effort_id = ? WHERE effort_id = ? AND log_date = ?');
+    expect(params).toEqual(['new', 'old', '2026-10-21']);
   });
 });

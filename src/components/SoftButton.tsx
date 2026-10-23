@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
-import { colors, fontFamilies } from '../theme/tokens';
+import { colors, typeScale } from '../theme/tokens';
+import { PressableFade } from './PressableFade';
 
 interface Props {
   label: string;
@@ -9,17 +10,18 @@ interface Props {
   disabled?: boolean;
 }
 
-/** The outlined pill ("Begin", "Next", "Start today"). Faded, not hidden, when disabled. */
+/** The outlined pill ("Begin", "Next", "Start today"). Quieter, not hidden, when disabled. */
 export function SoftButton({ label, onPress, disabled = false }: Props): ReactElement {
   const labelStyle = useAnimatedStyle(() => ({
+    // A disabled control is exempt from the text contrast floor, so it may use fog.
     color: withTiming(disabled ? colors.fog : colors.stone, { duration: 250 }),
   }));
   const pillStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(disabled ? 0.7 : 1, { duration: 250 }),
+    borderColor: withTiming(disabled ? colors.pillBorderDisabled : colors.pillBorder, { duration: 250 }),
   }));
 
   return (
-    <Pressable
+    <PressableFade
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -29,10 +31,9 @@ export function SoftButton({ label, onPress, disabled = false }: Props): ReactEl
       <Animated.View
         style={[
           {
-            borderColor: colors.pillBorder,
             borderWidth: 1,
             borderRadius: 20,
-            paddingVertical: 7,
+            paddingVertical: 6,
             paddingHorizontal: 22,
           },
           pillStyle,
@@ -41,7 +42,7 @@ export function SoftButton({ label, onPress, disabled = false }: Props): ReactEl
         <View>
           <Animated.Text
             style={[
-              { fontFamily: fontFamilies.ui, fontSize: 15, lineHeight: 18, letterSpacing: 0.3 },
+              typeScale.label,
               labelStyle,
             ]}
           >
@@ -49,6 +50,6 @@ export function SoftButton({ label, onPress, disabled = false }: Props): ReactEl
           </Animated.Text>
         </View>
       </Animated.View>
-    </Pressable>
+    </PressableFade>
   );
 }

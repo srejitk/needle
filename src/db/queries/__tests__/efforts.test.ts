@@ -5,6 +5,7 @@ import {
   getActiveEfforts,
   getEffortById,
   replaceEffort,
+  replaceEffortKeepingDay,
   updateEffort,
 } from '../efforts';
 
@@ -103,6 +104,36 @@ describe('efforts queries', () => {
     });
     expect(mockDb.withTransactionAsync).not.toHaveBeenCalled();
     expect(mockDb.runAsync).toHaveBeenCalledTimes(2);
+  });
+
+  describe('replaceEffortKeepingDay', () => {
+    const input = {
+      areaId: 'love' as const,
+      fullText: 'a',
+      smallText: 'b',
+      smallestText: 'c',
+      defaultTime: '07:00',
+      intent: 'x',
+    };
+
+    it("archives, inserts, then moves today's check-in to the new effort, in one transaction", async () => {
+      mockDb.getFirstAsync.mockResolvedValueOnce({ id: 'old-effort' });
+      const created = await replaceEffortKeepingDay(mockDb as any, input, '2026-10-21');
+      expect(mockDb.withTransactionAsync).toHaveBeenCalledTimes(1);
+      expect(mockDb.getFirstAsync.mock.calls[0][1]).toEqual(['love']);
+      const sqls = mockDb.runAsync.mock.calls.map(c => c[0] as string);
+      expect(sqls[0]).toContain('UPDATE efforts SET archived_at');
+      expect(sqls[1]).toContain('INSERT INTO efforts');
+      expect(sqls[2]).toBe('UPDATE checkins SET effort_id = ? WHERE effort_id = ? AND log_date = ?');
+      expect(mockDb.runAsync.mock.calls[2][1]).toEqual(['uuid-1', 'old-effort', '2026-10-21']);
+      expect(created.id).toBe('uuid-1');
+    });
+
+    it('moves nothing when the area had no active effort', async () => {
+      mockDb.getFirstAsync.mockResolvedValueOnce(null);
+      await replaceEffortKeepingDay(mockDb as any, input, '2026-10-21');
+      expect(mockDb.runAsync).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('updateEffort can set the intent', async () => {

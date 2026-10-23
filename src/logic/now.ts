@@ -92,14 +92,14 @@ export function nowState(input: NowInput): NowState {
   const movedIds = new Set(todaysCheckins.map(c => c.effortId));
   const movedToday = efforts.filter(e => movedIds.has(e.id)).length;
   const footer =
-    !hasAnyCheckinBeforeToday && movedToday === 0 ? 'Your thread starts today' : 'Swipe up for your days';
+    !hasAnyCheckinBeforeToday && movedToday === 0 ? 'Your thread starts today' : 'Swipe up for your thread';
 
   if (allMoved(efforts, todaysCheckins)) {
     return {
       kind: 'allMoved',
       headline: allMovedHeadline(efforts.length),
       subline: 'Rest is part of it too.',
-      footer: "See today's thread",
+      footer: 'Swipe up for your thread',
     };
   }
   if (letBeDate === today) {

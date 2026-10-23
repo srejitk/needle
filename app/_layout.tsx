@@ -10,6 +10,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactElement } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useReducedMotion } from 'react-native-reanimated';
 import { initDB } from '../src/db/client';
 import { runMigrations } from '../src/db/migrations';
 import { useSettingsStore } from '../src/store/useSettingsStore';
@@ -25,6 +26,9 @@ export default function RootLayout(): ReactElement | null {
     [fontFamilies.ui]: InterTight_400Regular,
     [fontFamilies.uiMedium]: InterTight_500Medium,
   });
+  // Native-stack transitions are Android view animations and may ignore the system "remove
+  // animations" setting, so honour it here.
+  const reduceMotion = useReducedMotion();
   const [dbReady, setDbReady] = useState(false);
   const [dbError, setDbError] = useState<Error | null>(null);
 
@@ -59,6 +63,14 @@ export default function RootLayout(): ReactElement | null {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.linen }}>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.linen } }}>
+        {/* Thread sits below Now: it rises from the bottom, and goes back down. */}
+        <Stack.Screen name="thread" options={{ animation: reduceMotion ? 'none' : 'slide_from_bottom' }} />
+        {/* A closer look at the same thread, not a new place: one quiet fade, no slide. */}
+        <Stack.Screen name="memory/[checkinId]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
+        {/* Changing an effort is the same kind of quiet step as opening a memory: one fade. */}
+        <Stack.Screen name="effort/[areaId]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
+        {/* Adding a forgotten check-in is the same kind of quiet step: one fade. */}
+        <Stack.Screen name="yesterday" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="checkin/[effortId]" options={{ presentation: 'transparentModal', animation: 'fade' }} />
       </Stack>
     </GestureHandlerRootView>

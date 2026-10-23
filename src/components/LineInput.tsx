@@ -1,17 +1,17 @@
 import { useState, type ComponentRef, type ReactElement, type Ref } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
-import { colors, fontFamilies } from '../theme/tokens';
+import { colors, fontFamilies, typeScale, type TextVariant } from '../theme/tokens';
 import { AppText } from './AppText';
 
 export type LineInputRef = ComponentRef<typeof TextInput>;
 
 type Size = 'headline' | 'field' | 'floor' | 'note';
 
-const SIZES: Record<Size, { fontSize: number; lineHeight: number; paddingBottom: number }> = {
-  headline: { fontSize: 28, lineHeight: 38, paddingBottom: 12 },
-  field: { fontSize: 22, lineHeight: 32, paddingBottom: 8 },
-  floor: { fontSize: 28, lineHeight: 38, paddingBottom: 8 },
-  note: { fontSize: 19, lineHeight: 28, paddingBottom: 10 },
+const SIZES: Record<Size, { variant: TextVariant; paddingBottom: number }> = {
+  headline: { variant: 'title', paddingBottom: 12 },
+  field: { variant: 'lead', paddingBottom: 8 },
+  floor: { variant: 'title', paddingBottom: 8 },
+  note: { variant: 'body', paddingBottom: 10 },
 };
 
 interface Props {
@@ -35,7 +35,10 @@ interface Props {
   dismissOnSubmit?: boolean;
 }
 
-/** Fraunces text on a hairline rule, italic fog placeholder, optional label above. */
+/**
+ * Fraunces text on a hairline rule, optional label above. The placeholder is a separate layer
+ * (italic, quiet) so the input's own font and size never change when typing starts.
+ */
 export function LineInput({
   value,
   onChangeText,
@@ -54,6 +57,7 @@ export function LineInput({
 }: Props): ReactElement {
   const [focused, setFocused] = useState(false);
   const metrics = SIZES[size];
+  const scale = typeScale[metrics.variant];
   const accented = accent !== undefined && (focused || accentAlways);
 
   return (
@@ -70,35 +74,59 @@ export function LineInput({
           paddingBottom: metrics.paddingBottom,
         }}
       >
-        <TextInput
-          ref={inputRef}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={colors.fog}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          autoFocus={autoFocus}
-          maxLength={maxLength}
-          multiline
-          submitBehavior={dismissOnSubmit ? 'blurAndSubmit' : 'submit'}
-          returnKeyType={returnKeyType}
-          onSubmitEditing={onSubmitEditing}
-          underlineColorAndroid="transparent"
-          cursorColor={accent ?? colors.stone}
-          selectionColor={accent ?? colors.fog}
-          style={{
-            padding: 0,
-            margin: 0,
-            includeFontPadding: false,
-            textAlignVertical: 'top',
-            fontFamily: value && size !== 'note' ? fontFamilies.display : fontFamilies.displayItalic,
-            // The floor's example is shown smaller so it stays on one line.
-            fontSize: value || size !== 'floor' ? metrics.fontSize : 22,
-            lineHeight: metrics.lineHeight,
-            color: emphasis || size !== 'field' ? colors.stone : colors.inkMuted,
-          }}
-        />
+        <View>
+          {value ? null : (
+            <AppText
+              variant={metrics.variant}
+              accessible={false}
+              importantForAccessibility="no-hide-descendants"
+              pointerEvents="none"
+              numberOfLines={size === 'floor' ? 1 : undefined}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                includeFontPadding: false,
+                fontFamily: fontFamilies.displayItalic,
+                color: colors.quiet,
+                // The floor's example is smaller so it stays on one line. It is its own layer,
+                // so this moves nothing; the line height is the input's.
+                ...(size === 'floor' ? { fontSize: typeScale.lead.fontSize, letterSpacing: 0 } : null),
+              }}
+            >
+              {placeholder}
+            </AppText>
+          )}
+          <TextInput
+            ref={inputRef}
+            value={value}
+            onChangeText={onChangeText}
+            accessibilityLabel={label ?? placeholder}
+            accessibilityHint={label ? placeholder : undefined}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            autoFocus={autoFocus}
+            maxLength={maxLength}
+            multiline
+            submitBehavior={dismissOnSubmit ? 'blurAndSubmit' : 'submit'}
+            returnKeyType={returnKeyType}
+            onSubmitEditing={onSubmitEditing}
+            underlineColorAndroid="transparent"
+            cursorColor={accent ?? colors.stone}
+            selectionColor={accent ?? colors.fog}
+            style={{
+              padding: 0,
+              margin: 0,
+              includeFontPadding: false,
+              textAlignVertical: 'top',
+              ...scale,
+              // Constant for the life of the field. The note has always been set in italic.
+              fontFamily: size === 'note' ? fontFamilies.displayItalic : fontFamilies.display,
+              color: emphasis || size !== 'field' ? colors.stone : colors.quiet,
+            }}
+          />
+        </View>
       </View>
     </View>
   );

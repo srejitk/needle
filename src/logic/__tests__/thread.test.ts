@@ -178,15 +178,15 @@ describe('date formatting', () => {
   });
 
   it('labels sizes', () => {
-    expect(sizeLabel('full')).toBe('Full');
-    expect(sizeLabel('small')).toBe('Small');
-    expect(sizeLabel('smallest')).toBe('Smallest');
+    expect(sizeLabel('full')).toBe('Good day');
+    expect(sizeLabel('small')).toBe('Ordinary day');
+    expect(sizeLabel('smallest')).toBe('Lowest day');
   });
 
   it('builds the memory meta line from local time', () => {
     const local = new Date(2026, 9, 18, 7, 30).toISOString();
     const e = entry('a', '2026-10-18', { createdAt: local, size: 'full' });
-    expect(formatMemoryMeta(e, TODAY)).toBe('Sunday, 18 October · 07:30 · Full');
+    expect(formatMemoryMeta(e, TODAY)).toBe('Sunday, 18 October · 07:30 · Good day');
     expect(formatMemoryMeta({ ...e, logDate: '2025-10-18' }, TODAY)).toContain('2025');
   });
 });

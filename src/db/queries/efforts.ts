@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { AreaId, Effort } from '../types';
+import { moveCheckinToEffort } from './checkins';
 
 interface EffortRow {
   id: string;
@@ -77,6 +78,29 @@ export async function createEffort(db: SQLiteDatabase, input: EffortInput): Prom
     created = await replaceEffort(db, input);
   });
   if (!created) throw new Error('createEffort: transaction did not complete');
+  return created;
+}
+
+/**
+ * Like `createEffort`, for editing: replaces the area's active effort, and moves `logDate`'s
+ * check-in (if the old effort has one) to the new effort in the same transaction. Earlier
+ * days stay on the archived effort, so the thread keeps the words they were written with.
+ */
+export async function replaceEffortKeepingDay(
+  db: SQLiteDatabase,
+  input: EffortInput,
+  logDate: string,
+): Promise<Effort> {
+  let created: Effort | undefined;
+  await db.withTransactionAsync(async () => {
+    const previous = await db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM efforts WHERE area_id = ? AND archived_at IS NULL',
+      [input.areaId],
+    );
+    created = await replaceEffort(db, input);
+    if (previous) await moveCheckinToEffort(db, previous.id, created.id, logDate);
+  });
+  if (!created) throw new Error('replaceEffortKeepingDay: transaction did not complete');
   return created;
 }
 

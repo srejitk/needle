@@ -4,6 +4,9 @@ import { View } from 'react-native';
 import { photoUri } from '../photos/photoUri';
 import { colors } from '../theme/tokens';
 
+const PRINT_SHADOW =
+  '0 0.5px 1px rgba(58,63,68,0.10), 0 2px 4px rgba(58,63,68,0.06), 0 6px 12px rgba(58,63,68,0.04)';
+
 interface Props {
   /** File name in the photos folder (the thumb on the thread, the print in A memory). */
   fileName: string;
@@ -39,11 +42,7 @@ export function Print({
         borderRadius: radius,
         backgroundColor: colors.print,
         transform: [{ rotate: `${tilt}deg` }],
-        shadowColor: colors.stone,
-        shadowOpacity: 0.1,
-        shadowRadius: 3,
-        shadowOffset: { width: 0, height: 1 },
-        elevation: 1.5,
+        boxShadow: PRINT_SHADOW,
       }}
     >
       <Image

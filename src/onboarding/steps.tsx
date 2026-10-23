@@ -1,100 +1,34 @@
-import { useRef, type ReactElement, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useRef, type ReactElement } from 'react';
+import { View } from 'react-native';
 import { AppText } from '../components/AppText';
+import { ChoiceRow } from '../components/ChoiceRow';
 import { AreaGlyph } from '../components/AreaGlyph';
 import { AreaLabel } from '../components/AreaLabel';
 import { LineInput, type LineInputRef } from '../components/LineInput';
 import type { Area } from '../db/types';
 import { describeSlot, resolveSizes, type AreaDraft, type OnboardingDraft } from '../logic/onboarding';
 import { useOnboardingStore } from '../store/useOnboardingStore';
-import { colors, fontFamilies, screenPadding } from '../theme/tokens';
-
-const WORK_TINT = '#DEE2E5';
-const WORK_RULE = '#A9B3BD';
-
-function display(fontSize: number, lineHeight: number, letterSpacing: number) {
-  return { fontFamily: fontFamilies.display, fontSize, lineHeight, letterSpacing, color: colors.stone } as const;
-}
-
-function ui(fontSize: number, lineHeight: number) {
-  return {
-    fontFamily: fontFamilies.ui,
-    fontSize,
-    lineHeight,
-    letterSpacing: fontSize * 0.02,
-    color: colors.fog,
-  } as const;
-}
-
-const hintStyle = {
-  fontFamily: fontFamilies.displayItalic,
-  fontSize: 16,
-  lineHeight: 24,
-  color: colors.fog,
-} as const;
+import { colors, screenPadding, spacing } from '../theme/tokens';
+import { StepFrame } from './StepFrame';
+import { TimeControl } from './TimeControl';
 
 /** Floor-field placeholders, taken from the designs. */
-const FLOOR_EXAMPLES = {
+export const FLOOR_EXAMPLES = {
   health: 'e.g. 10 push-ups',
   work: "e.g. Write tomorrow's top three",
   love: 'e.g. Send Anu a thoughtful text',
   money: 'e.g. Check one balance',
 } as const;
 
-interface StepScrollProps {
-  children: ReactNode;
-  /** Let children span the full width; they add their own horizontal padding. */
-  fullWidth?: boolean;
-}
-
-function StepScroll({ children, fullWidth = false }: StepScrollProps): ReactElement {
-  return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ flexGrow: 1, paddingHorizontal: fullWidth ? 0 : screenPadding }}
-    >
-      {children}
-    </ScrollView>
-  );
+function areaEyebrow(area: Area): ReactElement {
+  return <AreaLabel area={area.id} name={area.name} />;
 }
 
 export function WelcomeStep(): ReactElement {
   return (
-    <StepScroll>
-      <View style={{ flex: 1, justifyContent: 'center', gap: 28 }}>
-        <AppText style={display(36, 48, -0.36)}>
-          Four parts of your life. One small move in each, every day.
-        </AppText>
-        <AppText style={ui(15, 22)}>Even on your lowest day, the smallest move counts.</AppText>
-      </View>
-    </StepScroll>
-  );
-}
-
-interface WorkTimeProps {
-  value: string;
-  label: string;
-  onLater: () => void;
-  onEarlier: () => void;
-}
-
-function WorkTime({ value, label, onLater, onEarlier }: WorkTimeProps): ReactElement {
-  return (
-    <Pressable
-      onPress={onLater}
-      onLongPress={onEarlier}
-      accessibilityRole="adjustable"
-      accessibilityLabel={label}
-      accessibilityValue={{ text: value }}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={e => (e.nativeEvent.actionName === 'increment' ? onLater() : onEarlier())}
-      style={{ minHeight: 48, justifyContent: 'center' }}
-    >
-      <View style={{ borderBottomWidth: 1, borderBottomColor: WORK_RULE, paddingBottom: 2 }}>
-        <AppText style={display(38, 48, -0.38)}>{value}</AppText>
-      </View>
-    </Pressable>
+    <StepFrame title="Four parts of your life. One small move in each, every day.">
+      <AppText variant="label">Even on your lowest day, a small move counts.</AppText>
+    </StepFrame>
   );
 }
 
@@ -103,60 +37,43 @@ export function WorkHoursStep(): ReactElement {
   const nudge = useOnboardingStore(s => s.nudgeWorkHours);
 
   return (
-    <StepScroll fullWidth>
-      <View style={{ paddingHorizontal: screenPadding, paddingTop: 70 }}>
-        <AppText style={display(32, 42, -0.32)}>When are you at work?</AppText>
-      </View>
-      <View style={{ paddingTop: 120, gap: 18 }}>
-        <View
-          style={{
-            backgroundColor: WORK_TINT,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 20,
-            paddingVertical: 28,
-            paddingHorizontal: screenPadding,
-          }}
-        >
-          <WorkTime
+    <StepFrame title="When are you at work?" bleed>
+      <View
+        style={{
+          backgroundColor: colors.workTint,
+          flexDirection: 'row',
+          gap: spacing.lg,
+          paddingVertical: spacing.xl,
+          paddingHorizontal: screenPadding,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <TimeControl
             value={workStart}
-            label="Work starts"
-            onLater={() => nudge('start', 1)}
+            name="Work starts"
+            caption="Work starts"
+            align="center"
             onEarlier={() => nudge('start', -1)}
-          />
-          <AppText style={{ ...display(30, 48, 0), color: colors.fog }}>{'—'}</AppText>
-          <WorkTime
-            value={workEnd}
-            label="Work ends"
-            onLater={() => nudge('end', 1)}
-            onEarlier={() => nudge('end', -1)}
+            onLater={() => nudge('start', 1)}
           />
         </View>
-        <View style={{ paddingHorizontal: screenPadding, paddingTop: 6, gap: 10 }}>
-          <AppText style={ui(14, 21)}>
-            These stay fixed. Nothing gets planned on top of them unless you choose.
-          </AppText>
-          <AppText style={{ ...hintStyle, fontSize: 14, lineHeight: 20 }}>
-            Tap a time to move it later. Press and hold to move it earlier.
-          </AppText>
+        <View style={{ flex: 1 }}>
+          <TimeControl
+            value={workEnd}
+            name="Work ends"
+            caption="Work ends"
+            align="center"
+            onEarlier={() => nudge('end', -1)}
+            onLater={() => nudge('end', 1)}
+          />
         </View>
       </View>
-    </StepScroll>
-  );
-}
-
-interface AreaHeaderProps {
-  area: Area;
-  title: string;
-}
-
-function AreaHeader({ area, title }: AreaHeaderProps): ReactElement {
-  return (
-    <View style={{ gap: 16, paddingTop: 36 }}>
-      <AreaLabel area={area.id} name={area.name} />
-      <AppText style={display(32, 42, -0.32)}>{title}</AppText>
-    </View>
+      <View style={{ paddingHorizontal: screenPadding, paddingTop: spacing.xl }}>
+        <AppText variant="label">
+          These stay fixed. Nothing gets planned on top of them unless you choose.
+        </AppText>
+      </View>
+    </StepFrame>
   );
 }
 
@@ -170,9 +87,8 @@ export function IntentStep({ area, onSubmit }: IntentStepProps): ReactElement {
   const setIntent = useOnboardingStore(s => s.setIntent);
 
   return (
-    <StepScroll>
-      <AreaHeader area={area} title="What do you want to keep moving?" />
-      <View style={{ paddingTop: 64, gap: 14 }}>
+    <StepFrame eyebrow={areaEyebrow(area)} title="What do you want to keep moving?">
+      <View style={{ gap: spacing.md }}>
         <LineInput
           size="headline"
           value={intent}
@@ -183,9 +99,9 @@ export function IntentStep({ area, onSubmit }: IntentStepProps): ReactElement {
           onSubmitEditing={onSubmit}
           dismissOnSubmit
         />
-        <AppText style={hintStyle}>One thing. You can change it later.</AppText>
+        <AppText variant="smallItalic">One thing. You can change it later.</AppText>
       </View>
-    </StepScroll>
+    </StepFrame>
   );
 }
 
@@ -202,9 +118,8 @@ export function SizesStep({ area, draft, onSubmit }: SizesStepProps): ReactEleme
   const floorRef = useRef<LineInputRef>(null);
 
   return (
-    <StepScroll>
-      <AreaHeader area={area} title="How big can it be?" />
-      <View style={{ paddingTop: 48, gap: 30 }}>
+    <StepFrame eyebrow={areaEyebrow(area)} title="How big can it be?">
+      <View style={{ gap: spacing.xxl }}>
         <LineInput
           label="On a good day"
           value={values.good}
@@ -223,7 +138,7 @@ export function SizesStep({ area, draft, onSubmit }: SizesStepProps): ReactEleme
           returnKeyType="next"
           onSubmitEditing={() => floorRef.current?.focus()}
         />
-        <View style={{ paddingTop: 14, gap: 4 }}>
+        <View style={{ gap: spacing.xs }}>
           <LineInput
             size="floor"
             label="On your lowest day"
@@ -238,10 +153,12 @@ export function SizesStep({ area, draft, onSubmit }: SizesStepProps): ReactEleme
             onSubmitEditing={onSubmit}
             dismissOnSubmit
           />
-          <AppText style={{ ...hintStyle, paddingTop: 4 }}>This one is the floor. It always counts.</AppText>
+          <AppText variant="smallItalic" style={{ paddingTop: spacing.xs }}>
+            This one always counts.
+          </AppText>
         </View>
       </View>
-    </StepScroll>
+    </StepFrame>
   );
 }
 
@@ -253,67 +170,22 @@ interface WhenStepProps {
 export function WhenStep({ area, draft }: WhenStepProps): ReactElement {
   const time = draft.areas[area.id].time;
   const nudge = useOnboardingStore(s => s.nudgeTime);
-  const side = { paddingVertical: 15, paddingHorizontal: 14 } as const;
 
   return (
-    <StepScroll>
-      <AreaHeader area={area} title="When does it fit?" />
-      <View style={{ paddingTop: 100, gap: 10 }}>
-        <AppText accessibilityLiveRegion="polite" style={display(48, 60, -0.96)}>
-          {`Around ${time}`}
+    <StepFrame eyebrow={areaEyebrow(area)} title="When does it fit?">
+      <TimeControl
+        value={time}
+        name={`${area.name} time`}
+        caption="Around"
+        onEarlier={() => nudge(area.id, -1)}
+        onLater={() => nudge(area.id, 1)}
+      />
+      <View style={{ paddingTop: spacing.lg }}>
+        <AppText variant="label">
+          {describeSlot(area.id, time, draft.workStart, draft.workEnd)}
         </AppText>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -14 }}>
-          <Pressable onPress={() => nudge(area.id, -1)} accessibilityRole="button" style={side}>
-            <AppText style={ui(14, 18)}>earlier</AppText>
-          </Pressable>
-          <View style={{ width: 3, height: 3, borderRadius: 2, backgroundColor: colors.pillBorder }} />
-          <Pressable onPress={() => nudge(area.id, 1)} accessibilityRole="button" style={side}>
-            <AppText style={ui(14, 18)}>later</AppText>
-          </Pressable>
-        </View>
-        <View style={{ paddingTop: 24 }}>
-          <AppText style={ui(14, 21)}>
-            {describeSlot(area.id, time, draft.workStart, draft.workEnd)}
-          </AppText>
-        </View>
       </View>
-    </StepScroll>
-  );
-}
-
-interface ChoiceProps {
-  label: string;
-  selected: boolean;
-  onSelect: () => void;
-}
-
-function Choice({ label, selected, onSelect }: ChoiceProps): ReactElement {
-  return (
-    <Pressable
-      onPress={onSelect}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      style={{ minHeight: 48, justifyContent: 'center' }}
-    >
-      <View>
-        <AppText style={{ ...display(24, 34, 0), color: selected ? colors.stone : colors.fog }}>
-          {label}
-        </AppText>
-        {selected ? (
-          <View
-            style={{
-              position: 'absolute',
-              left: -16,
-              top: 14,
-              width: 6,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor: colors.stone,
-            }}
-          />
-        ) : null}
-      </View>
-    </Pressable>
+    </StepFrame>
   );
 }
 
@@ -322,20 +194,19 @@ export function RemindersStep(): ReactElement {
   const setRemindersOn = useOnboardingStore(s => s.setRemindersOn);
 
   return (
-    <StepScroll>
-      <View style={{ paddingTop: 84 }}>
-        <AppText style={display(34, 46, -0.34)}>Should I nudge you, gently?</AppText>
+    <StepFrame title="Should I nudge you, gently?">
+      <View style={{ gap: spacing.xxl }}>
+        <ChoiceRow variant="lead" selected={remindersOn} onPress={() => setRemindersOn(true)}>
+          Yes, around each time
+        </ChoiceRow>
+        <ChoiceRow variant="lead" selected={!remindersOn} onPress={() => setRemindersOn(false)}>
+          No, I'll open it myself
+        </ChoiceRow>
+        <AppText variant="label">
+          One quiet notification per effort. No sound. Nothing if you've already moved it.
+        </AppText>
       </View>
-      <View style={{ paddingTop: 58, gap: 16 }}>
-        <Choice label="Yes, around each time" selected={remindersOn} onSelect={() => setRemindersOn(true)} />
-        <Choice label="No, I'll open it myself" selected={!remindersOn} onSelect={() => setRemindersOn(false)} />
-        <View style={{ paddingTop: 14 }}>
-          <AppText style={ui(14, 21)}>
-            One quiet notification per effort. No sound. Nothing if you've already moved it.
-          </AppText>
-        </View>
-      </View>
-    </StepScroll>
+    </StepFrame>
   );
 }
 
@@ -351,13 +222,13 @@ interface ReadyRowProps {
 
 function ReadyRow({ area, draft }: ReadyRowProps): ReactElement {
   return (
-    <View style={{ flexDirection: 'row', gap: 14 }}>
+    <View style={{ flexDirection: 'row', gap: spacing.md }}>
       <View style={{ width: 18, paddingTop: 1 }}>
         <AreaGlyph area={area.id} size={18} variant="filled" />
       </View>
-      <View style={{ flex: 1, gap: 4 }}>
+      <View style={{ flex: 1, gap: spacing.xs }}>
         <AppText variant="label">{`${area.name} · ${draft.time}`}</AppText>
-        <AppText style={display(22, 30, 0)}>{resolveSizes(draft).smallestText}</AppText>
+        <AppText variant="lead">{resolveSizes(draft).smallestText}</AppText>
       </View>
     </View>
   );
@@ -365,18 +236,13 @@ function ReadyRow({ area, draft }: ReadyRowProps): ReactElement {
 
 export function ReadyStep({ areas, draft }: ReadyStepProps): ReactElement {
   return (
-    <StepScroll>
-      <View style={{ paddingTop: 60 }}>
-        <AppText style={display(36, 48, -0.36)}>That's your four.</AppText>
-      </View>
-      <View style={{ paddingTop: 56, gap: 30 }}>
+    <StepFrame title="That's your four.">
+      <View style={{ gap: spacing.xxl }}>
         {areas.map(area => (
           <ReadyRow key={area.id} area={area} draft={draft.areas[area.id]} />
         ))}
+        <AppText variant="smallItalic">Start with these. Anything more is a bonus.</AppText>
       </View>
-      <View style={{ paddingTop: 52 }}>
-        <AppText style={hintStyle}>Start with the smallest. Anything more is a bonus.</AppText>
-      </View>
-    </StepScroll>
+    </StepFrame>
   );
 }

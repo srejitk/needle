@@ -1,6 +1,7 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { PixelRatio, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { buildThreadPath } from '../logic/threadPath';
 import { THREAD_X } from '../theme/thread';
 
 interface Props {
@@ -10,6 +11,8 @@ interface Props {
   fadeOut?: boolean;
   /** Start the thread this far below the top of the row. */
   top?: number;
+  /** Where a knot sits on this row (row coordinates). The thread stays straight past it. */
+  knotY?: number;
 }
 
 const SWAY = 4;
@@ -37,15 +40,13 @@ interface SegmentProps extends Props {
  * One row's piece of the thread. It starts and ends on the centre line with a
  * vertical tangent, so neighbouring rows join into one continuous thread.
  */
-function ThreadSegment({ seed, fadeOut = false, top = 0, height }: SegmentProps): ReactElement {
+function ThreadSegment({ seed, fadeOut = false, top = 0, knotY, height }: SegmentProps): ReactElement {
   const { width } = useWindowDimensions();
   const x = THREAD_X;
   const h = Math.max(PixelRatio.roundToNearestPixel(height) - top, 1);
-  // A short piece (the tail under a tick) stays straight; a sway would read as a kink.
-  const a = h < 60 ? 0 : swayFor(seed);
   const overlap = fadeOut ? 0 : 1;
-  const y = (fraction: number): number => Math.round(h * fraction * 100) / 100;
-  const d = `M${x} 0 C${x} ${y(0.4)} ${x + a} ${y(0.55)} ${x + a} ${y(0.7)} S${x} ${y(0.9)} ${x} ${h}${overlap ? ` V${h + overlap}` : ''}`;
+  // A short piece (the tail under a tick, or what is left below a knot) stays straight.
+  const d = buildThreadPath(x, h, swayFor(seed), overlap, knotY === undefined ? undefined : knotY - top);
   const gradientId = `fade-${seed}`;
 
   return (

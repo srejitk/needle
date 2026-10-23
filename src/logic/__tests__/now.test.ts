@@ -146,7 +146,7 @@ describe('nowState', () => {
         kind: 'allMoved',
         headline: 'All four moved today.',
         subline: 'Rest is part of it too.',
-        footer: "See today's thread",
+        footer: 'Swipe up for your thread',
       });
     });
 
@@ -174,7 +174,7 @@ describe('nowState', () => {
       expect(nowState(input({ letBeDate: TODAY, nowMinutes: at(22) }))).toEqual({
         kind: 'letBe',
         headline: "Today was quiet. That's allowed.",
-        footer: 'Swipe up for your days',
+        footer: 'Swipe up for your thread',
       });
     });
 
@@ -191,7 +191,7 @@ describe('nowState', () => {
   describe('late', () => {
     it('after 21:00 with nothing moved, offers the now effort at its floor', () => {
       const state = nowState(input({ nowMinutes: at(21, 30) }));
-      expect(state).toMatchObject({ kind: 'late', sentence: '10 push-ups', footer: 'Swipe up for your days' });
+      expect(state).toMatchObject({ kind: 'late', sentence: '10 push-ups', footer: 'Swipe up for your thread' });
       expect(state.kind === 'late' && state.effort.id).toBe('health');
     });
 
@@ -221,7 +221,7 @@ describe('nowState', () => {
         framing: 'normal',
         sentence: '10 push-ups — or a 20-minute walk, if you have the time.',
         hint: "Tap when it's done",
-        footer: 'Swipe up for your days',
+        footer: 'Swipe up for your thread',
       });
       expect(state.kind === 'now' && state.effort.id).toBe('health');
     });
@@ -240,7 +240,7 @@ describe('nowState', () => {
         kind: 'now',
         framing: 'floorOnly',
         sentence: 'Just 10 push-ups today. That\'s enough.',
-        footer: 'Swipe up for your days',
+        footer: 'Swipe up for your thread',
       });
     });
 
@@ -274,7 +274,7 @@ describe('nowState', () => {
     it('first-day footer goes away as soon as something moved today', () => {
       expect(
         nowState(input({ hasAnyCheckinBeforeToday: false, todaysCheckins: moved(healthR) })),
-      ).toMatchObject({ footer: 'Swipe up for your days' });
+      ).toMatchObject({ footer: 'Swipe up for your thread' });
     });
 
     it('small equal to smallest collapses to one sentence', () => {

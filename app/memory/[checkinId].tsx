@@ -1,8 +1,7 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState, type ReactElement } from 'react';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { FlatList, ScrollView, View } from 'react-native';
 import Animated, {
-  FadeIn,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -13,6 +12,7 @@ import { AppText } from '../../src/components/AppText';
 import { AreaGlyph } from '../../src/components/AreaGlyph';
 import { AreaLabel } from '../../src/components/AreaLabel';
 import { Print } from '../../src/components/Print';
+import { TextAction } from '../../src/components/TextAction';
 import { ThreadFrame } from '../../src/components/ThreadSegment';
 import { getDB } from '../../src/db/client';
 import { getThreadEntry } from '../../src/db/queries/checkins';
@@ -23,10 +23,10 @@ import { useThreadTextWidth } from '../../src/hooks/useThreadTextWidth';
 import { fitPrint, tiltFor } from '../../src/logic/photos';
 import { sizeText } from '../../src/logic/sizes';
 import { formatMemoryMeta } from '../../src/logic/thread';
-import { colors, fontFamilies, typeScale } from '../../src/theme/tokens';
+import { useCheckinStore } from '../../src/store/useCheckinStore';
+import { colors, lineHeights } from '../../src/theme/tokens';
 import { THREAD_TEXT_X, THREAD_X } from '../../src/theme/thread';
 
-const FADE_MS = 400;
 const KNOT_SIZE = 18;
 const PRINT_BORDER = 8;
 const PRINT_MAX_HEIGHT = 380;
@@ -34,21 +34,10 @@ const PRINT_MAX_HEIGHT = 380;
 const PRINT_INSET = 6;
 const PRINT_TILT_SCALE = 0.4;
 const PAGER_HEIGHT_MS = 250;
-const LABEL_CENTER = 9;
+// Centre of the area label line (AreaLabel is a label-variant line).
+const LABEL_CENTER = lineHeights.label / 2;
 const PRINT_TOP = 68;
 const PRINT_KNOT_OFFSET = 24;
-
-const memoryTextStyle = {
-  ...typeScale.display,
-  fontSize: 28,
-  lineHeight: 36,
-} as const;
-const quietLineStyle = {
-  ...typeScale.body,
-  fontSize: 17,
-  lineHeight: 25,
-  color: colors.fog,
-} as const;
 
 interface PrintsProps {
   photos: Photo[];
@@ -109,7 +98,7 @@ function Prints({ photos, width }: PrintsProps): ReactElement {
           onMomentumScrollEnd={e => showPage(Math.round(e.nativeEvent.contentOffset.x / width))}
         />
       </Animated.View>
-      <AppText variant="label" style={{ paddingTop: 10, paddingLeft: PRINT_INSET }}>
+      <AppText variant="caption" style={{ paddingTop: 10, paddingLeft: PRINT_INSET }}>
         {`${page + 1} / ${photos.length}`}
       </AppText>
     </View>
@@ -122,12 +111,17 @@ export default function MemoryScreen(): ReactElement | null {
   const insets = useSafeAreaInsets();
   const textWidth = useThreadTextWidth();
   const clock = useClock();
-  const reduceMotion = useReducedMotion();
   const [entry, setEntry] = useState<ThreadEntry | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
 
-  useEffect(() => {
+  const leaving = useRef(false);
+  const load = useCallback(() => {
     let cancelled = false;
+    const goBack = (): void => {
+      if (cancelled || leaving.current) return;
+      leaving.current = true;
+      router.back();
+    };
     const db = getDB();
     Promise.all([getThreadEntry(db, checkinId), getPhotosForCheckins(db, [checkinId])])
       .then(([found, foundPhotos]) => {
@@ -135,15 +129,25 @@ export default function MemoryScreen(): ReactElement | null {
         if (found) {
           setPhotos(foundPhotos);
           setEntry(found);
-        } else router.back();
+        } else goBack();
       })
-      .catch(() => {
-        if (!cancelled) router.back();
-      });
+      .catch(goBack);
     return () => {
       cancelled = true;
     };
   }, [checkinId, router]);
+
+  // On every focus, so coming back from an edit shows what it changed (or leaves if it was removed).
+  useFocusEffect(load);
+
+  // A removal commits as the edit screen closes, which can land after this screen has focus again.
+  const checkins = useCheckinStore(s => s.todayCheckins);
+  const seenCheckins = useRef(checkins);
+  useEffect(() => {
+    if (seenCheckins.current === checkins) return;
+    seenCheckins.current = checkins;
+    return load();
+  }, [checkins, load]);
 
   if (!entry) return <View style={{ flex: 1, backgroundColor: colors.linen }} />;
 
@@ -157,14 +161,14 @@ export default function MemoryScreen(): ReactElement | null {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.linen }}>
-      <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(FADE_MS)} style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
         <ScrollView
           contentContainerStyle={{ flexGrow: 1 }}
           showsVerticalScrollIndicator={false}
           bounces={false}
           overScrollMode="never"
         >
-          <ThreadFrame seed={`memory:${entry.id}`} style={{ flexGrow: 1, paddingTop: top }}>
+          <ThreadFrame seed={`memory:${entry.id}`} knotY={knotTop} style={{ flexGrow: 1, paddingTop: top }}>
             <View
               style={{
                 position: 'absolute',
@@ -184,46 +188,30 @@ export default function MemoryScreen(): ReactElement | null {
               <View style={{ paddingTop: hasPhotos ? 28 : 0 }}>
                 <AreaLabel area={entry.areaId} name={entry.areaName} />
               </View>
-              <AppText style={{ ...memoryTextStyle, paddingTop: 12 }}>{text}</AppText>
-              {showDone ? <AppText style={{ ...quietLineStyle, paddingTop: 14 }}>{done}</AppText> : null}
+              <AppText variant="title" style={{ paddingTop: 12 }}>
+                {text}
+              </AppText>
+              {showDone ? (
+                <AppText style={{ color: colors.quiet, paddingTop: 14 }}>{done}</AppText>
+              ) : null}
               <AppText variant="label" style={{ paddingTop: 24 }}>
                 {formatMemoryMeta(entry, clock.today)}
               </AppText>
             </View>
             <View style={{ height: 48 }} />
-            <Pressable
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              hitSlop={16}
-              style={{
-                marginLeft: THREAD_TEXT_X,
-                marginTop: 'auto',
-                marginBottom: insets.bottom + 64,
-                alignSelf: 'flex-start',
-              }}
-            >
-              <View
-                style={{
-                  borderBottomWidth: 1,
-                  borderBottomColor: colors.stone,
-                  paddingBottom: 2,
-                }}
-              >
-                <AppText
-                  style={{
-                    fontFamily: fontFamilies.display,
-                    fontSize: 20,
-                    lineHeight: 26,
-                    color: colors.stone,
-                  }}
-                >
-                  Back to the thread
-                </AppText>
+            <View style={{ marginLeft: THREAD_TEXT_X, marginTop: 'auto', marginBottom: insets.bottom + 64 }}>
+              <View style={{ gap: 22 }}>
+                <TextAction
+                  label="Edit"
+                  tone="quiet"
+                  onPress={() => router.push(`/checkin/${entry.effortId}?date=${entry.logDate}` as Href)}
+                />
+                <TextAction label="Back to the thread" onPress={() => router.back()} />
               </View>
-            </Pressable>
+            </View>
           </ThreadFrame>
         </ScrollView>
-      </Animated.View>
+      </View>
     </View>
   );
 }

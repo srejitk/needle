@@ -64,6 +64,24 @@ export async function upsertCheckin(
   return rowToCheckin(row!);
 }
 
+/**
+ * Points one day's check-in at another effort, so the day stays "moved" after an effort is
+ * replaced. Only `logDate` moves; earlier days keep reading the old effort's words. Photos hang
+ * off the check-in id, so they follow without being touched.
+ */
+export async function moveCheckinToEffort(
+  db: SQLiteDatabase,
+  fromEffortId: string,
+  toEffortId: string,
+  logDate: string,
+): Promise<void> {
+  await db.runAsync('UPDATE checkins SET effort_id = ? WHERE effort_id = ? AND log_date = ?', [
+    toEffortId,
+    fromEffortId,
+    logDate,
+  ]);
+}
+
 export async function deleteCheckin(db: SQLiteDatabase, id: string): Promise<void> {
   await db.runAsync('DELETE FROM checkins WHERE id = ?', [id]);
 }
@@ -71,6 +89,28 @@ export async function deleteCheckin(db: SQLiteDatabase, id: string): Promise<voi
 export async function getCheckinById(db: SQLiteDatabase, id: string): Promise<Checkin | null> {
   const row = await db.getFirstAsync<CheckinRow>('SELECT * FROM checkins WHERE id = ?', [id]);
   return row ? rowToCheckin(row) : null;
+}
+
+/** The check-in an effort has on one date, if any. */
+export async function getCheckinForEffortOn(
+  db: SQLiteDatabase,
+  effortId: string,
+  logDate: string,
+): Promise<Checkin | null> {
+  const row = await db.getFirstAsync<CheckinRow>(
+    'SELECT * FROM checkins WHERE effort_id = ? AND log_date = ?',
+    [effortId, logDate],
+  );
+  return row ? rowToCheckin(row) : null;
+}
+
+/** The areas that moved on one date, whichever effort they moved through. */
+export async function getAreasMovedOn(db: SQLiteDatabase, logDate: string): Promise<AreaId[]> {
+  const rows = await db.getAllAsync<{ area_id: AreaId }>(
+    'SELECT DISTINCT e.area_id FROM checkins c JOIN efforts e ON e.id = c.effort_id WHERE c.log_date = ?',
+    [logDate],
+  );
+  return rows.map(r => r.area_id);
 }
 
 export async function getCheckinsForDate(db: SQLiteDatabase, logDate: string): Promise<Checkin[]> {

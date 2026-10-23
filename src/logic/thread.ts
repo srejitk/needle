@@ -63,7 +63,7 @@ export function entryText(entry: ThreadEntry): string {
   return entry.note?.trim() || sizeText(entry, entry.size);
 }
 
-/** 'Sunday, 18 October · 07:30 · Full' (local time; the year is added when it is not the current one). */
+/** 'Sunday, 18 October · 07:30 · Good day' (local time; the year is added when it is not the current one). */
 export function formatMemoryMeta(entry: ThreadEntry, today: string): string {
   const day = formatDayLabel(parseLogDate(entry.logDate));
   const year = yearOf(entry.logDate) === yearOf(today) ? '' : ` ${yearOf(entry.logDate)}`;

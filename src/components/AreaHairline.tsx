@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import type { AreaId } from '../db/types';
-import { colors, fontFamilies, screenPadding } from '../theme/tokens';
+import { colors, screenPadding, typeScale } from '../theme/tokens';
 import { AreaGlyph } from './AreaGlyph';
+import { PressableFade } from './PressableFade';
 
 export type HairlineState = 'active' | 'done' | 'idle' | 'faint';
 
@@ -22,6 +23,9 @@ interface Props {
 }
 
 const FADE_MS = 400;
+const SLOT_WIDTH = 56;
+const BOX_WIDTH = 36;
+const BOX_HEIGHT = 24;
 
 function Slot({
   area,
@@ -32,11 +36,14 @@ function Slot({
   state: HairlineState;
   onSelect?: (area: AreaId) => void;
 }): ReactElement {
-  const wrapStyle = useAnimatedStyle(() => ({
+  // Faint dims the label and the idle glyph, never the linen box behind the glyph.
+  const labelFadeStyle = useAnimatedStyle(() => ({
     opacity: withTiming(state === 'faint' ? 0.65 : 1, { duration: FADE_MS }),
   }));
   const idleStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(state === 'idle' || state === 'faint' ? 1 : 0, { duration: FADE_MS }),
+    opacity: withTiming(state === 'idle' ? 1 : state === 'faint' ? 0.65 : 0, {
+      duration: FADE_MS,
+    }),
   }));
   const activeStyle = useAnimatedStyle(() => ({
     opacity: withTiming(state === 'active' ? 1 : 0, { duration: FADE_MS }),
@@ -45,49 +52,71 @@ function Slot({
     opacity: withTiming(state === 'done' ? 1 : 0, { duration: FADE_MS }),
   }));
   const labelStyle = useAnimatedStyle(() => ({
-    color: withTiming(state === 'active' ? colors.stone : colors.fog, { duration: FADE_MS }),
+    color: withTiming(state === 'active' ? colors.stone : colors.quiet, {
+      duration: FADE_MS,
+    }),
   }));
   const layer = { position: 'absolute' as const };
 
-  const content = (
-    <Animated.View style={[{ width: 56, alignItems: 'center', gap: 10 }, wrapStyle]}>
-      <View
-        style={{
-          width: 36,
-          height: 24,
-          backgroundColor: colors.linen,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Animated.View style={[layer, idleStyle]}>
-          <AreaGlyph area={area.id} size={18} variant="outline" />
-        </Animated.View>
-        <Animated.View style={[layer, activeStyle]}>
-          <AreaGlyph area={area.id} size={18} variant="active" />
-        </Animated.View>
-        <Animated.View style={[layer, doneStyle]}>
-          <AreaGlyph area={area.id} size={18} variant="filled" />
-        </Animated.View>
-      </View>
-      <Animated.Text
-        style={[{ fontFamily: fontFamilies.ui, fontSize: 12, lineHeight: 16, letterSpacing: 0.24 }, labelStyle]}
-      >
-        {area.name}
-      </Animated.Text>
-    </Animated.View>
+  // The glyph and its linen box sit beside the pressable, not inside it, so pressing fades the
+  // label and the tap target but never lets the hairline show through the glyph.
+  const glyph = (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: (SLOT_WIDTH - BOX_WIDTH) / 2,
+        width: BOX_WIDTH,
+        height: BOX_HEIGHT,
+        backgroundColor: colors.linen,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Animated.View style={[layer, idleStyle]}>
+        <AreaGlyph area={area.id} size={18} variant="outline" />
+      </Animated.View>
+      <Animated.View style={[layer, activeStyle]}>
+        <AreaGlyph area={area.id} size={18} variant="active" />
+      </Animated.View>
+      <Animated.View style={[layer, doneStyle]}>
+        <AreaGlyph area={area.id} size={18} variant="filled" />
+      </Animated.View>
+    </View>
   );
 
-  if (!onSelect) return content;
+  const body = (
+    <View style={{ width: SLOT_WIDTH, alignItems: 'center', gap: 10 }}>
+      <View style={{ width: BOX_WIDTH, height: BOX_HEIGHT }} />
+      <Animated.Text style={[typeScale.caption, labelStyle, labelFadeStyle]}>{area.name}</Animated.Text>
+    </View>
+  );
+
+  if (!onSelect) {
+    return (
+      <View style={{ width: SLOT_WIDTH }}>
+        {body}
+        {glyph}
+      </View>
+    );
+  }
   return (
-    <Pressable
-      onPress={() => onSelect(area.id)}
-      accessibilityRole="button"
-      accessibilityLabel={area.name}
-      hitSlop={{ top: 8, bottom: 12 }}
-    >
-      {content}
-    </Pressable>
+    <View style={{ minHeight: 48, minWidth: SLOT_WIDTH }}>
+      <PressableFade
+        onPress={() => onSelect(area.id)}
+        accessibilityRole="button"
+        accessibilityLabel={area.name}
+        accessibilityValue={state === 'done' ? { text: 'moved today' } : undefined}
+        accessibilityHint="Opens the check-in"
+        style={{ minHeight: 48, minWidth: SLOT_WIDTH }}
+      >
+        {body}
+      </PressableFade>
+      {glyph}
+    </View>
   );
 }
 
@@ -100,7 +129,14 @@ export function AreaHairline({ areas, states, hidden = false, onSelect }: Props)
   return (
     <Animated.View
       pointerEvents={onSelect && !hidden ? 'box-none' : 'none'}
-      style={[{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: screenPadding }, fadeStyle]}
+      style={[
+        {
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          paddingHorizontal: screenPadding,
+        },
+        fadeStyle,
+      ]}
     >
       <View
         style={{

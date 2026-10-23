@@ -1,20 +1,28 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { AccessibilityInfo, Pressable, ScrollView, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../src/components/AppText';
 import { AreaGlyph } from '../../src/components/AreaGlyph';
+import { ChoiceRow } from '../../src/components/ChoiceRow';
 import { AreaLabel } from '../../src/components/AreaLabel';
+import { GraceLine } from '../../src/components/GraceLine';
 import { LineInput } from '../../src/components/LineInput';
 import { Print } from '../../src/components/Print';
 import { Screen } from '../../src/components/Screen';
 import { SoftButton } from '../../src/components/SoftButton';
-import type { Size } from '../../src/db/types';
+import { TextAction } from '../../src/components/TextAction';
+import { getDB } from '../../src/db/client';
+import { getCheckinForEffortOn } from '../../src/db/queries/checkins';
+import { getEffortById } from '../../src/db/queries/efforts';
+import { getPhotosForCheckins } from '../../src/db/queries/photos';
+import type { Checkin, Effort, Photo, Size } from '../../src/db/types';
 import { useClock } from '../../src/hooks/useClock';
 import { nowState, sentenceFor, sortEffortsByArea } from '../../src/logic/now';
+import { canCheckInOn, dayLabel, pastDayCopy } from '../../src/logic/pastDays';
 import { extraCount, tiltFor } from '../../src/logic/photos';
 import { SIZE_ORDER, sizeLabel, sizeText } from '../../src/logic/sizes';
 import { useKeyboardHeight } from '../../src/onboarding/useKeyboardHeight';
@@ -25,10 +33,11 @@ import { useAreaStore } from '../../src/store/useAreaStore';
 import { useCheckinStore } from '../../src/store/useCheckinStore';
 import { useEffortStore } from '../../src/store/useEffortStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
-import { colors, fontFamilies, screenPadding, typeScale } from '../../src/theme/tokens';
+import { colors, screenPadding } from '../../src/theme/tokens';
 
 const ACK_FADE_MS = 400;
 const ACK_HOLD_MS = 1800;
+const REMOVE_GRACE_MS = 5000;
 const NOTE_MAX = 140;
 const DEFAULT_SIZE: Size = 'small';
 const PHOTO_HEIGHT = 200;
@@ -38,64 +47,6 @@ const ACK_PRINT = { width: 96, height: 70, border: 5 } as const;
 function parseSize(value: string | string[] | undefined): Size | null {
   const v = Array.isArray(value) ? value[0] : value;
   return v === 'full' || v === 'small' || v === 'smallest' ? v : null;
-}
-
-interface SizeRowProps {
-  label: string;
-  text: string;
-  selected: boolean;
-  color: string;
-  onPress: () => void;
-}
-
-function SizeRow({ label, text, selected, color, onPress }: SizeRowProps): ReactElement {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      style={{ flexDirection: 'row' }}
-    >
-      <View style={{ width: 68, flexShrink: 0, paddingTop: 5 }}>
-        <AppText variant="label" style={{ fontSize: 12, color: selected ? colors.stone : colors.fog }}>
-          {label}
-        </AppText>
-      </View>
-      <AppText
-        style={{
-          flex: 1,
-          fontFamily: fontFamilies.display,
-          fontSize: 19,
-          lineHeight: 28,
-          color: selected ? colors.stone : colors.inkMuted,
-        }}
-      >
-        {text}
-      </AppText>
-      {selected ? (
-        <View
-          style={{ position: 'absolute', left: -16, top: 12, width: 6, height: 6, borderRadius: 3, backgroundColor: color }}
-        />
-      ) : null}
-    </Pressable>
-  );
-}
-
-interface TextActionProps {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}
-
-/** A quiet fog action in Inter, with a comfortable touch target. */
-function TextAction({ label, onPress, disabled = false }: TextActionProps): ReactElement {
-  return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
-      <AppText variant="label" style={{ fontSize: 13 }}>
-        {label}
-      </AppText>
-    </Pressable>
-  );
 }
 
 interface PhotoSlotProps {
@@ -110,11 +61,12 @@ function PhotoSlot({ uris, busy, onChoose, onRemove }: PhotoSlotProps): ReactEle
   if (uris.length === 0) {
     return (
       <View style={{ paddingTop: 30, alignSelf: 'flex-start' }}>
-        <TextAction label="Add a photo" onPress={onChoose} disabled={busy} />
+        <TextAction label="Add a photo" onPress={onChoose} disabled={busy} tone="quiet" />
       </View>
     );
   }
   const extra = extraCount(uris.length);
+  const many = uris.length > 1;
   return (
     <Animated.View entering={FadeIn.duration(PHOTO_FADE_MS)} style={{ paddingTop: 32, gap: 10 }}>
       <Image
@@ -122,26 +74,88 @@ function PhotoSlot({ uris, busy, onChoose, onRemove }: PhotoSlotProps): ReactEle
         style={{ height: PHOTO_HEIGHT, borderRadius: 6, backgroundColor: colors.hairline }}
         contentFit="cover"
         transition={PHOTO_FADE_MS}
-        accessibilityLabel="Your photo"
+        accessibilityLabel={many ? 'Your photos' : 'Your photo'}
       />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <TextAction label="Change" onPress={onChoose} disabled={busy} />
-          <AppText variant="label" style={{ fontSize: 13 }}>
-            ·
-          </AppText>
-          <TextAction label="Remove" onPress={onRemove} disabled={busy} />
+          <TextAction label="Change" accessibilityLabel={many ? 'Change photos' : 'Change photo'} onPress={onChoose} disabled={busy} tone="quiet" />
+          <AppText variant="label">·</AppText>
+          <TextAction label="Remove" accessibilityLabel={many ? 'Remove photos' : 'Remove photo'} onPress={onRemove} disabled={busy} tone="quiet" />
         </View>
-        {extra > 0 ? <AppText variant="label" style={{ fontSize: 13 }}>{`+${extra}`}</AppText> : null}
+        {extra > 0 ? (
+          <AppText variant="caption">{`+${extra}`}</AppText>
+        ) : null}
       </View>
     </Animated.View>
   );
 }
 
-export default function CheckinScreen(): ReactElement | null {
+/** What a past day's check-in screen starts from, read from the database. */
+interface PastDay {
+  date: string;
+  effort: Effort;
+  existing: Checkin | null;
+  photos: Photo[];
+}
+
+/**
+ * Edits a check-in on another day (`?date=`). Loads the day's check-in, its photos and its
+ * effort from the database first: the effort may have been replaced since, so it can be missing
+ * from the active ones. Closes when that day may not be checked in on.
+ */
+function PastCheckin({ date }: { date: string }): ReactElement {
+  const router = useRouter();
+  const clock = useClock();
+  const { effortId } = useLocalSearchParams<{ effortId: string }>();
+  const [past, setPast] = useState<PastDay | null>(null);
+  const leaving = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const close = (): void => {
+      if (cancelled || leaving.current) return;
+      leaving.current = true;
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
+    };
+    const db = getDB();
+    (async () => {
+      const [effort, existing] = await Promise.all([
+        getEffortById(db, effortId),
+        getCheckinForEffortOn(db, effortId, date),
+      ]);
+      // A new check-in only goes to an effort that is still in use.
+      if (!effort || (!existing && effort.archivedAt) || !canCheckInOn(date, clock.today, existing !== null)) {
+        close();
+        return;
+      }
+      const photos = existing ? await getPhotosForCheckins(db, [existing.id]) : [];
+      if (!cancelled) setPast({ date, effort, existing, photos });
+    })().catch(e => {
+      console.warn('Could not open that day', e);
+      close();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [effortId, date, clock.today, router]);
+
+  if (!past) return <Screen>{null}</Screen>;
+  return <CheckinForm past={past} />;
+}
+
+export default function CheckinScreen(): ReactElement {
+  const { date } = useLocalSearchParams<{ date?: string }>();
+  const clock = useClock();
+  const logDate = Array.isArray(date) ? date[0] : date;
+  if (logDate && logDate !== clock.today) return <PastCheckin date={logDate} />;
+  return <CheckinForm />;
+}
+
+function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ effortId: string; size?: string }>();
+  const params = useLocalSearchParams<{ effortId: string; size?: string; commit?: string }>();
   const keyboardHeight = useKeyboardHeight();
   const clock = useClock();
 
@@ -152,12 +166,15 @@ export default function CheckinScreen(): ReactElement | null {
   const yesterdayMoved = useCheckinStore(s => s.yesterdayMoved);
   const hasHistory = useCheckinStore(s => s.hasHistory);
   const checkIn = useCheckinStore(s => s.checkIn);
-  const undo = useCheckinStore(s => s.undo);
+  const scheduleRemoval = useCheckinStore(s => s.scheduleRemoval);
+  const cancelRemoval = useCheckinStore(s => s.cancelRemoval);
+  const commitRemoval = useCheckinStore(s => s.commitRemoval);
   const letBeDate = useSettingsStore(s => s.settings.letBeDate);
 
-  const effort = efforts.find(e => e.id === params.effortId);
+  const effort = past ? past.effort : efforts.find(e => e.id === params.effortId);
   const area = areas.find(a => a.id === effort?.areaId);
-  const existing = todayCheckins.find(c => c.effortId === params.effortId);
+  const existing = past ? (past.existing ?? undefined) : todayCheckins.find(c => c.effortId === params.effortId);
+  const copy = past && area ? pastDayCopy(past.date, clock.today, area.name) : null;
 
   const [size, setSize] = useState<Size>(existing?.size ?? parseSize(params.size) ?? DEFAULT_SIZE);
   const [note, setNote] = useState(existing?.note ?? '');
@@ -167,9 +184,17 @@ export default function CheckinScreen(): ReactElement | null {
     null,
   );
   const [busy, setBusy] = useState(false);
+  // "Done it" on Now: record the lowest-day size straight away, never showing the form first.
+  const [committing, setCommitting] = useState(() => !past && params.commit === '1' && !existing);
+  const commitStarted = useRef(false);
+  const [removed, setRemoved] = useState(false);
+  // When the grace period began; the draining line and the commit timers share it.
+  const [removedAt, setRemovedAt] = useState(0);
+  const reduceMotion = useReducedMotion();
   // The sentence shown on Now, frozen so it doesn't change once this check-in lands.
   const [sentence] = useState<string | null>(() => {
     if (!effort) return null;
+    if (past) return dayLabel(past.date, clock.today);
     const state = nowState({
       efforts: sortEffortsByArea(efforts, areas.map(a => a.id)),
       todaysCheckins: todayCheckins,
@@ -182,7 +207,7 @@ export default function CheckinScreen(): ReactElement | null {
     return sentenceFor(state, effort);
   });
   const leaving = useRef(false);
-  const existingPhotos = existing ? (todayPhotos[existing.id] ?? []) : [];
+  const existingPhotos = existing ? (past ? past.photos : (todayPhotos[existing.id] ?? [])) : [];
   const shownUris = pickedPhotos ? pickedPhotos.map(p => p.uri) : existingPhotos.map(p => photoUri(p.fileName));
 
   const close = useCallback(() => {
@@ -192,9 +217,23 @@ export default function CheckinScreen(): ReactElement | null {
     else router.replace('/');
   }, [router]);
 
+  // Changing the effort (from here) replaces it while this screen waits underneath, so only
+  // close once it is on top again.
+  const focused = useIsFocused();
   useEffect(() => {
-    if (!effort) close();
-  }, [effort, close]);
+    if (!effort && focused) close();
+  }, [effort, focused, close]);
+
+  // One push per visit, so a double tap can't stack two edit screens.
+  const changeOpening = useRef(false);
+  useEffect(() => {
+    if (focused) changeOpening.current = false;
+  }, [focused]);
+  const change = useCallback(() => {
+    if (!area || leaving.current || changeOpening.current) return;
+    changeOpening.current = true;
+    router.push(`/effort/${area.id}` as Href);
+  }, [area, router]);
 
   useEffect(() => {
     if (!saved) return;
@@ -217,7 +256,7 @@ export default function CheckinScreen(): ReactElement | null {
     setBusy(true);
     try {
       const trimmed = note.trim();
-      const result = await checkIn(effort.id, size, trimmed || null, pickedPhotos);
+      const result = await checkIn(effort.id, size, trimmed || null, pickedPhotos, past?.date);
       Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
       const first = result.photos[0];
       setSaved({ note: trimmed || null, printFile: first?.thumbName ?? null, printId: first?.id ?? null });
@@ -225,19 +264,60 @@ export default function CheckinScreen(): ReactElement | null {
       console.warn('Could not save check-in', e);
       setBusy(false);
     }
-  }, [effort, busy, note, size, pickedPhotos, checkIn]);
+  }, [effort, busy, note, size, pickedPhotos, checkIn, past]);
 
-  const remove = useCallback(async () => {
-    if (!existing || busy) return;
-    setBusy(true);
-    try {
-      await undo(existing.id);
-      close();
-    } catch (e) {
-      console.warn('Could not undo check-in', e);
-      setBusy(false);
+  // Done it: one save on mount. The ref keeps a re-run of the effect from saving twice.
+  useEffect(() => {
+    if (!committing || !effort || commitStarted.current) return;
+    commitStarted.current = true;
+    checkIn(effort.id, 'smallest', null, null)
+      .then(result => {
+        Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
+        const first = result.photos[0];
+        setSaved({ note: null, printFile: first?.thumbName ?? null, printId: first?.id ?? null });
+      })
+      .catch(e => {
+        console.warn('Could not save check-in', e);
+        setSize('smallest');
+        setCommitting(false);
+      });
+  }, [committing, effort, checkIn]);
+
+  const checkinId = existing?.id;
+  const remove = useCallback(() => {
+    if (!checkinId || busy) return;
+    scheduleRemoval(checkinId, REMOVE_GRACE_MS);
+    setRemovedAt(Date.now());
+    setRemoved(true);
+  }, [checkinId, busy, scheduleRemoval]);
+
+  const putBack = useCallback(() => {
+    if (checkinId) cancelRemoval(checkinId);
+    setRemoved(false);
+  }, [checkinId, cancelRemoval]);
+
+  useEffect(() => {
+    if (removed) {
+      AccessibilityInfo.announceForAccessibility(
+        copy ? copy.announce : 'Taken off today. You can put it back for a few seconds.',
+      );
     }
-  }, [existing, busy, undo, close]);
+  }, [removed, copy]);
+
+  // After the grace period the removal commits (in the store) and the screen closes.
+  useEffect(() => {
+    if (!removed) return;
+    const id = setTimeout(close, REMOVE_GRACE_MS);
+    return () => clearTimeout(id);
+  }, [removed, close]);
+
+  // Leaving in any way (back, tap-outside, unmount) commits a pending removal. A no-op otherwise.
+  useEffect(() => {
+    if (!checkinId) return;
+    return () => {
+      commitRemoval(checkinId);
+    };
+  }, [checkinId, commitRemoval]);
 
   if (!effort || !area || sentence === null) return <Screen>{null}</Screen>;
 
@@ -249,22 +329,33 @@ export default function CheckinScreen(): ReactElement | null {
         showsVerticalScrollIndicator={false}
       >
         <View style={{ paddingTop: 48, gap: 16 }}>
-          <AreaLabel area={area.id} name={area.name} />
-          <AppText style={{ ...typeScale.sentence, letterSpacing: -0.26 }}>{sentence}</AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <AreaLabel area={area.id} name={area.name} />
+            {past ? null : (
+              <TextAction
+                label="Change it"
+                onPress={change}
+                disabled={busy || committing || saved !== null || removed}
+                tone="quiet"
+              />
+            )}
+          </View>
+          <AppText variant="title">{sentence}</AppText>
         </View>
 
-        {saved ? null : (
+        {saved || removed || committing ? null : (
           <Animated.View exiting={FadeOut.duration(200)}>
             <View style={{ paddingTop: 40, gap: 26 }}>
               {SIZE_ORDER.map(s => (
-                <SizeRow
+                <ChoiceRow
                   key={s}
                   label={sizeLabel(s)}
-                  text={sizeText(effort, s)}
                   selected={size === s}
-                  color={area.color}
+                  dotColor={area.color}
                   onPress={() => setSize(s)}
-                />
+                >
+                  {sizeText(effort, s)}
+                </ChoiceRow>
               ))}
             </View>
             <PhotoSlot
@@ -286,11 +377,7 @@ export default function CheckinScreen(): ReactElement | null {
               />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 {existing ? (
-                  <Pressable onPress={remove} accessibilityRole="button" hitSlop={12} disabled={busy}>
-                    <AppText variant="label" style={{ fontSize: 13 }}>
-                      Undo
-                    </AppText>
-                  </Pressable>
+                  <TextAction label={copy ? copy.remove : 'Remove from today'} onPress={remove} disabled={busy} tone="quiet" />
                 ) : (
                   <View />
                 )}
@@ -300,6 +387,20 @@ export default function CheckinScreen(): ReactElement | null {
           </Animated.View>
         )}
 
+        {removed ? (
+          <Animated.View
+            entering={FadeIn.duration(ACK_FADE_MS)}
+            style={{ marginTop: 'auto', paddingBottom: insets.bottom + 52, gap: 14 }}
+          >
+            <GraceLine color={area.color} durationMs={REMOVE_GRACE_MS} startedAt={removedAt} />
+            <AppText variant="lead" style={{ color: colors.quiet }}>
+              {copy ? copy.taken : 'Taken off today.'}
+            </AppText>
+            {reduceMotion ? <AppText variant="caption">Gone in a few seconds.</AppText> : null}
+            <TextAction label="Put it back" onPress={putBack} />
+          </Animated.View>
+        ) : null}
+
         {saved ? (
           <Animated.View
             entering={FadeIn.duration(ACK_FADE_MS)}
@@ -308,18 +409,10 @@ export default function CheckinScreen(): ReactElement | null {
             <View style={{ height: 1, backgroundColor: colors.hairline, marginBottom: 14 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <AreaGlyph area={area.id} size={14} />
-              <AppText style={{ ...typeScale.body, fontSize: 20, lineHeight: 28 }}>{area.name} moved today.</AppText>
+              <AppText variant="lead">{copy ? copy.moved : `${area.name} moved today.`}</AppText>
             </View>
             {saved.note ? (
-              <AppText
-                style={{
-                  ...typeScale.note,
-                  fontSize: 16,
-                  lineHeight: 24,
-                  color: colors.inkMuted,
-                  paddingLeft: 24,
-                }}
-              >
+              <AppText variant="smallItalic" style={{ paddingLeft: 24 }}>
                 {saved.note}
               </AppText>
             ) : null}

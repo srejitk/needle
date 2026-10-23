@@ -12,6 +12,7 @@ import type { Checkin, Photo, Size } from '../db/types';
 import { previousDay, todayString } from '../logic/dates';
 import { groupByCheckin } from '../logic/photos';
 import { deletePhotoFiles, storePhotos, type PickedImage } from '../photos/storePhotos';
+import { useThreadStore } from './useThreadStore';
 
 interface CheckinState {
   todayCheckins: Checkin[];
@@ -24,7 +25,7 @@ interface CheckinState {
   loaded: boolean;
   loadToday: () => Promise<void>;
   /**
-   * Keeps today's check-in. `photos` replaces the check-in's photos: null leaves them as they
+   * Keeps a check-in, today's unless `logDate` is given. `photos` replaces the check-in's photos: null leaves them as they
    * are, an empty list removes them. Photo files are written first and removed again if the
    * database write fails, so a failure never leaves half a check-in.
    */
@@ -33,10 +34,33 @@ interface CheckinState {
     size: Size,
     note?: string | null,
     photos?: PickedImage[] | null,
+    logDate?: string,
   ) => Promise<{ checkin: Checkin; photos: Photo[] }>;
   /** Deletes the check-in, its photo rows and its photo files. */
   undo: (checkinId: string) => Promise<void>;
+  /**
+   * Starts a deferred removal: the check-in stays until `graceMs` pass or `commitRemoval` is
+   * called, whichever comes first. A second call for the same id does nothing.
+   */
+  scheduleRemoval: (checkinId: string, graceMs: number) => void;
+  /** Cancels a scheduled removal. Returns false if it had already been committed. */
+  cancelRemoval: (checkinId: string) => boolean;
+  /** Commits a scheduled removal now. Safe to call any number of times: it deletes at most once. */
+  commitRemoval: (checkinId: string) => Promise<void>;
 }
+
+/** Reloads the Thread if it has been opened, so a change to a past day shows when it is next seen. */
+async function refreshThreadIfLoaded(): Promise<void> {
+  if (!useThreadStore.getState().loaded) return;
+  try {
+    await useThreadStore.getState().refresh();
+  } catch (e) {
+    console.warn('Could not refresh the thread', e);
+  }
+}
+
+/** Removals waiting out their grace period, by check-in id. Deleting from the map is what makes a commit happen once. */
+const pendingRemovals = new Map<string, ReturnType<typeof setTimeout>>();
 
 export const useCheckinStore = create<CheckinState>((set, get) => ({
   todayCheckins: [],
@@ -55,7 +79,7 @@ export const useCheckinStore = create<CheckinState>((set, get) => ({
     const todayPhotos = groupByCheckin(await getPhotosForCheckins(db, todayCheckins.map(c => c.id)));
     set({ todayCheckins, todayPhotos, yesterdayMoved, hasHistory, loaded: true });
   },
-  checkIn: async (effortId, size, note = null, photos = null) => {
+  checkIn: async (effortId, size, note = null, photos = null, logDate = todayString()) => {
     const db = getDB();
     const stored = photos === null ? [] : await storePhotos(photos);
     const saved: { checkin?: Checkin } = {};
@@ -63,7 +87,7 @@ export const useCheckinStore = create<CheckinState>((set, get) => ({
     const kept: Photo[] = [];
     try {
       await db.withTransactionAsync(async () => {
-        const checkin = await upsertCheckin(db, effortId, todayString(), size, note);
+        const checkin = await upsertCheckin(db, effortId, logDate, size, note);
         saved.checkin = checkin;
         if (photos === null) {
           kept.push(...(await getPhotosForCheckins(db, [checkin.id])));
@@ -90,6 +114,7 @@ export const useCheckinStore = create<CheckinState>((set, get) => ({
     }
     deletePhotoFiles(replaced);
     await get().loadToday();
+    if (logDate !== todayString()) await refreshThreadIfLoaded();
     if (!saved.checkin) throw new Error('Check-in was not saved');
     return { checkin: saved.checkin, photos: kept };
   },
@@ -99,5 +124,34 @@ export const useCheckinStore = create<CheckinState>((set, get) => ({
     await deleteCheckin(db, checkinId);
     deletePhotoFiles(photos);
     await get().loadToday();
+    await refreshThreadIfLoaded();
+  },
+  scheduleRemoval: (checkinId, graceMs) => {
+    if (pendingRemovals.has(checkinId)) return;
+    pendingRemovals.set(
+      checkinId,
+      setTimeout(() => {
+        get().commitRemoval(checkinId);
+      }, graceMs),
+    );
+  },
+  cancelRemoval: checkinId => {
+    const timer = pendingRemovals.get(checkinId);
+    if (timer === undefined) return false;
+    clearTimeout(timer);
+    pendingRemovals.delete(checkinId);
+    return true;
+  },
+  commitRemoval: async checkinId => {
+    const timer = pendingRemovals.get(checkinId);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    pendingRemovals.delete(checkinId);
+    try {
+      await get().undo(checkinId);
+    } catch (e) {
+      console.warn('Could not remove check-in', e);
+      await get().loadToday().catch(() => {});
+    }
   },
 }));

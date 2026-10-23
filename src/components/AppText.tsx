@@ -6,6 +6,9 @@ interface Props extends TextProps {
   variant?: TextVariant;
 }
 
+const BALANCED_VARIANTS: readonly TextVariant[] = ['figure', 'display', 'title', 'lead'];
+
 export function AppText({ variant = 'body', style, ...rest }: Props): ReactElement {
-  return <Text {...rest} style={[typeScale[variant], style]} />;
+  const strategy = BALANCED_VARIANTS.includes(variant) ? 'balanced' : undefined;
+  return <Text textBreakStrategy={strategy} {...rest} style={[typeScale[variant], style]} />;
 }
