@@ -1,22 +1,16 @@
 import type { AreaId, Effort } from '../db/types';
-import { WEEKDAYS, daysBefore, formatDayLabel, parseLogDate, previousDay, toLogDate } from './dates';
+import { daysBefore, formatDayLabel, parseLogDate, previousDay, toLogDate } from './dates';
 
-/** How many days back a forgotten check-in can still be added. */
+/** How many days back the thread offers to add a forgotten check-in. Any day can be opened from the thread itself. */
 export const CATCH_UP_DAYS = 7;
 
 function isLogDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && toLogDate(parseLogDate(value)) === value;
 }
 
-/**
- * Whether a check-in screen may open for `logDate`. Today and the past week always (a
- * forgotten check-in can be added there); older days only to edit one that exists; the future
- * and anything that is not a date, never.
- */
-export function canCheckInOn(logDate: string, today: string, hasExisting: boolean): boolean {
-  if (!isLogDate(logDate) || logDate > today) return false;
-  if (logDate >= daysBefore(today, CATCH_UP_DAYS)) return true;
-  return hasExisting;
+/** Whether a day can be opened and changed: today and every day before it, never the future or anything that is not a date. */
+export function canCheckInOn(logDate: string, today: string): boolean {
+  return isLogDate(logDate) && logDate <= today;
 }
 
 /** 'Yesterday', or 'Monday, 19 October' (with the year when it is not the current one). */
@@ -49,12 +43,6 @@ export function pastDayCopy(logDate: string, today: string, areaName: string): P
 /** The efforts whose area is not among `movedAreas`: the ones a day is missing. */
 export function unmovedEfforts(efforts: Effort[], movedAreas: readonly AreaId[]): Effort[] {
   return efforts.filter(e => !movedAreas.includes(e.areaId));
-}
-
-/** 'yesterday', or 'on Wednesday': how to speak of one of the past seven days. */
-export function onDay(logDate: string, today: string): string {
-  if (logDate === previousDay(today)) return 'yesterday';
-  return `on ${WEEKDAYS[parseLogDate(logDate).getDay()]}`;
 }
 
 export interface OpenDay {

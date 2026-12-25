@@ -121,7 +121,7 @@ export async function getThreadMonths(db: SQLiteDatabase, areaId: AreaId | null)
   const rows = await db.getAllAsync<{ month: string }>(
     `SELECT DISTINCT substr(c.log_date, 1, 7) AS month
      FROM checkins c JOIN efforts e ON e.id = c.effort_id
-     ${areaId ? 'WHERE e.area_id = ?' : ''}
+     ${areaId ? 'WHERE e.area_id = ?' : 'UNION SELECT substr(log_date, 1, 7) FROM day_notes'}
      ORDER BY month DESC`,
     areaId ? [areaId] : [],
   );
@@ -165,8 +165,26 @@ export async function getThreadEntry(db: SQLiteDatabase, id: string): Promise<Th
   return row ? rowToThreadEntry(row) : null;
 }
 
+/** One day's check-ins with their efforts and areas, in the order they were kept. */
+export async function getDayEntries(db: SQLiteDatabase, logDate: string): Promise<ThreadEntry[]> {
+  const rows = await db.getAllAsync<ThreadEntryRow>(
+    `${THREAD_SELECT} WHERE c.log_date = ? ORDER BY c.created_at ASC`,
+    [logDate],
+  );
+  return rows.map(rowToThreadEntry);
+}
+
+/** The most recent days with a check-in or the person's own words. Takes a date to stop before, and how many. */
+export const THREAD_DAYS = `SELECT log_date
+       FROM (SELECT log_date FROM checkins UNION SELECT log_date FROM day_notes)
+       WHERE log_date < ? ORDER BY log_date DESC LIMIT ?`;
+
+const THREAD_AREA_DAYS = `SELECT DISTINCT d.log_date
+       FROM checkins d JOIN efforts f ON f.id = d.effort_id
+       WHERE d.log_date < ? AND f.area_id = ? ORDER BY d.log_date DESC LIMIT ?`;
+
 /**
- * Check-ins for the `limitDays` most recent days that have any, strictly before
+ * Check-ins for the `limitDays` most recent days that have anything on them, strictly before
  * `beforeDate`, newest first. Pass tomorrow's date to include today, and an area to see only its days.
  */
 export async function getThreadPage(
@@ -178,10 +196,7 @@ export async function getThreadPage(
   const rows = await db.getAllAsync<ThreadEntryRow>(
     `${THREAD_SELECT}
      WHERE c.log_date IN (
-       SELECT DISTINCT d.log_date FROM checkins d
-       ${areaId ? 'JOIN efforts f ON f.id = d.effort_id' : ''}
-       WHERE d.log_date < ? ${areaId ? 'AND f.area_id = ?' : ''}
-       ORDER BY d.log_date DESC LIMIT ?
+       ${areaId ? THREAD_AREA_DAYS : THREAD_DAYS}
      ) ${areaId ? 'AND e.area_id = ?' : ''}
      ORDER BY c.log_date DESC, c.created_at DESC`,
     areaId ? [beforeDate, areaId, limitDays, areaId] : [beforeDate, limitDays],

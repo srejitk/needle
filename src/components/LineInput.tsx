@@ -36,6 +36,8 @@ interface Props {
   onSubmitEditing?: () => void;
   /** Dismiss the keyboard on submit (last field). */
   dismissOnSubmit?: boolean;
+  /** Return starts a new line, for longer writing. */
+  newlines?: boolean;
 }
 
 /**
@@ -58,6 +60,7 @@ export function LineInput({
   returnKeyType,
   onSubmitEditing,
   dismissOnSubmit = false,
+  newlines = false,
 }: Props): ReactElement {
   const colors = useColors();
   const [focused, setFocused] = useState(false);
@@ -114,7 +117,7 @@ export function LineInput({
             autoFocus={autoFocus}
             maxLength={maxLength}
             multiline
-            submitBehavior={dismissOnSubmit ? 'blurAndSubmit' : 'submit'}
+            submitBehavior={newlines ? 'newline' : dismissOnSubmit ? 'blurAndSubmit' : 'submit'}
             returnKeyType={returnKeyType}
             onSubmitEditing={onSubmitEditing}
             underlineColorAndroid="transparent"

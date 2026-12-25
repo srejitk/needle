@@ -102,4 +102,6 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 - **First run sets one area.** The others are added from Now or Settings, so "fewer than four efforts" is a normal state everywhere.
 - **Work hours live in Settings** and only colour the line under an effort's time. They may be unset or cross midnight.
 - **Colours come from `useColors()`**, never from `areas.color` in the database, so both themes keep their contrast.
+- **Every past day can be opened** (`app/day/[date].tsx`), from its heading in the Thread, or by date from Look back. Check-ins can be added and changed on any of them. "Forgot one?" is still only offered for the past week, so the thread never asks about older gaps.
+- **A day can hold the person's own words** (`day_notes`, one row per day, tied to no effort). They tie no knot and don't count as something moved. Backups are format 2 because of them; format 1 copies still restore.
 - Still open: the Auto Backup exclusion for photos (section 8).

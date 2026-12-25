@@ -9,6 +9,8 @@ export interface ChapterItem {
   key: string;
   title: string;
   date: string;
+  /** The log date it opens: for a run of days, the newest. */
+  day: string;
   /** Set for a day (or run of days) with nothing on it. */
   quiet?: QuietKind;
 }
@@ -19,8 +21,17 @@ export interface EntryItem {
   entry: ThreadEntry;
 }
 
+/** The person's own words for a day. */
+export interface NoteItem {
+  kind: 'note';
+  key: string;
+  day: string;
+  text: string;
+}
+
 export type ThreadItem =
   | ChapterItem
+  | NoteItem
   | EntryItem
   /** Today, with no thread at all yet. */
   | { kind: 'empty'; key: string }
@@ -78,6 +89,20 @@ export function formatMemoryMeta(entry: ThreadEntry, today: string, is24Hour = t
   return `${day}${year}${time} · ${sizeLabel(entry.size)}`;
 }
 
+function dayItems(logDate: string, today: string, entries: ThreadEntry[], note: string | undefined): ThreadItem[] {
+  return [
+    {
+      kind: 'chapter',
+      key: `day:${logDate}`,
+      title: dayTitle(logDate, today),
+      date: formatShortDate(logDate, today),
+      day: logDate,
+    },
+    ...(note ? [{ kind: 'note' as const, key: `note:${logDate}`, day: logDate, text: note }] : []),
+    ...entries.map(entry => ({ kind: 'entry' as const, key: `entry:${entry.id}`, entry })),
+  ];
+}
+
 /** The oldest log date among the entries, or null when there are none. */
 export function oldestLogDate(entries: ThreadEntry[]): string | null {
   return entries.reduce<string | null>((min, e) => (min === null || e.logDate < min ? e.logDate : min), null);
@@ -121,18 +146,14 @@ export function monthLabel(month: string, today: string): string {
  * The chapters of a narrower view: only days with something on them. A gap in one area is not a
  * quiet day, so none are drawn, and nothing is said about today.
  */
-export function buildViewChapters(entries: ThreadEntry[], today: string): ThreadItem[] {
-  const items: ThreadItem[] = [];
-  for (const [logDate, dayEntries] of groupByDate(entries)) {
-    items.push({
-      kind: 'chapter',
-      key: `day:${logDate}`,
-      title: dayTitle(logDate, today),
-      date: formatShortDate(logDate, today),
-    });
-    for (const entry of dayEntries) items.push({ kind: 'entry', key: `entry:${entry.id}`, entry });
-  }
-  return items;
+export function buildViewChapters(
+  entries: ThreadEntry[],
+  today: string,
+  notes: Record<string, string> = {},
+): ThreadItem[] {
+  const byDate = groupByDate(entries);
+  const days = [...new Set([...byDate.keys(), ...Object.keys(notes)])].sort().reverse();
+  return days.flatMap(day => dayItems(day, today, byDate.get(day) ?? [], notes[day]));
 }
 
 /**
@@ -147,33 +168,21 @@ export function buildChapters(
   oldestLoadedDate: string | null,
   hasHistory: boolean,
   letBe = false,
+  notes: Record<string, string> = {},
 ): ThreadItem[] {
   const byDate = groupByDate(entries);
   const items: ThreadItem[] = [];
 
   function pushDay(logDate: string): void {
-    items.push({
-      kind: 'chapter',
-      key: `day:${logDate}`,
-      title: dayTitle(logDate, today),
-      date: formatShortDate(logDate, today),
-    });
-    for (const entry of byDate.get(logDate) ?? []) {
-      items.push({ kind: 'entry', key: `entry:${entry.id}`, entry });
-    }
+    items.push(...dayItems(logDate, today, byDate.get(logDate) ?? [], notes[logDate]));
   }
 
   const todays = byDate.get(today);
   if (todays) pushDay(today);
   else {
-    items.push({
-      kind: 'chapter',
-      key: `day:${today}`,
-      title: 'Today',
-      date: formatShortDate(today, today),
-      // "Let it be" was their word on today, so it reads like any other quiet day.
-      ...(hasHistory && letBe ? { quiet: 'one' as const } : {}),
-    });
+    const [chapter, ...rest] = dayItems(today, today, [], notes[today]);
+    // "Let it be" was their word on today, so it reads like any other quiet day.
+    items.push(hasHistory && letBe && rest.length === 0 ? { ...(chapter as ChapterItem), quiet: 'one' } : chapter, ...rest);
     if (!hasHistory || !letBe) items.push(hasHistory ? { kind: 'stillOpen', key: 'still-open' } : { kind: 'empty', key: 'empty' });
   }
 
@@ -187,6 +196,7 @@ export function buildChapters(
         key: `quiet:${day}`,
         title: dayTitle(day, today),
         date: formatShortDate(day, today),
+        day,
         quiet: 'one',
       });
     } else if (run.length > 1) {
@@ -196,6 +206,7 @@ export function buildChapters(
         key: `quiet:${oldest}`,
         title: 'Quiet days',
         date: formatDateRange(oldest, run[0], today),
+        day: run[0],
         quiet: 'many',
       });
     }
@@ -205,7 +216,7 @@ export function buildChapters(
   const stop = oldestLoadedDate ?? oldestLogDate(entries);
   if (stop !== null) {
     for (let day = previousDay(today); day >= stop; day = previousDay(day)) {
-      if (byDate.has(day)) {
+      if (byDate.has(day) || notes[day]) {
         flushRun();
         pushDay(day);
       } else run.push(day);

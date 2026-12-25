@@ -10,6 +10,7 @@ import {
   CREATE_PHOTO_INDEXES,
   CREATE_SETTINGS,
   ADD_EFFORT_INTENT,
+  CREATE_DAY_NOTES,
   SEED_AREAS,
   SEED_SETTINGS,
 } from './schema';
@@ -38,6 +39,10 @@ export const MIGRATIONS: Migration[] = [
   {
     version: 2,
     up: [ADD_EFFORT_INTENT],
+  },
+  {
+    version: 3,
+    up: [CREATE_DAY_NOTES],
   },
 ];
 

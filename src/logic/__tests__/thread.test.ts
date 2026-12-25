@@ -40,7 +40,7 @@ describe('buildChapters', () => {
   it('shows the empty state when there is no history at all', () => {
     const items = buildChapters([], TODAY, null, false);
     expect(items).toEqual([
-      { kind: 'chapter', key: 'day:2026-10-20', title: 'Today', date: '20 October' },
+      { kind: 'chapter', key: 'day:2026-10-20', title: 'Today', date: '20 October', day: '2026-10-20' },
       { kind: 'empty', key: 'empty' },
     ]);
   });
@@ -51,6 +51,19 @@ describe('buildChapters', () => {
     expect(items[1]).toEqual({ kind: 'stillOpen', key: 'still-open' });
     expect(items[2]).toMatchObject({ kind: 'chapter', title: 'Yesterday', date: '19 October' });
     expect(items[3]).toMatchObject({ kind: 'entry', key: 'entry:a' });
+  });
+
+  it('a day with only words is not a quiet day, and its words come before its entries', () => {
+    const notes = { '2026-10-18': 'Rain all day.', '2026-10-17': 'Moved house.' };
+    const items = buildChapters([entry('a', '2026-10-17')], TODAY, '2026-10-17', true, false, notes);
+    expect(keys(items)).toEqual([
+      'day:2026-10-20', 'still-open', 'quiet:2026-10-19',
+      'day:2026-10-18', 'note:2026-10-18',
+      'day:2026-10-17', 'note:2026-10-17', 'entry:a',
+    ]);
+    expect(keys(buildViewChapters([entry('a', '2026-10-17')], TODAY, notes)).slice(0, 3)).toEqual([
+      'day:2026-10-18', 'note:2026-10-18', 'day:2026-10-17',
+    ]);
   });
 
   it('puts today first with its entries', () => {
@@ -70,6 +83,7 @@ describe('buildChapters', () => {
     expect(quiet).toEqual({
       kind: 'chapter',
       key: 'quiet:2026-10-18',
+      day: '2026-10-18',
       title: 'Sunday',
       date: '18 October',
       quiet: 'one',
@@ -80,7 +94,7 @@ describe('buildChapters', () => {
     const items = buildChapters([entry('a', '2026-10-22'), entry('b', '2026-10-18')], '2026-10-23', '2026-10-18', true);
     const quiet = items.filter(i => i.kind === 'chapter' && i.quiet);
     expect(quiet).toEqual([
-      { kind: 'chapter', key: 'quiet:2026-10-19', title: 'Quiet days', date: '19 – 21 October', quiet: 'many' },
+      { kind: 'chapter', key: 'quiet:2026-10-19', title: 'Quiet days', date: '19 – 21 October', day: '2026-10-21', quiet: 'many' },
     ]);
   });
 

@@ -1,10 +1,11 @@
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ScrollView, View } from 'react-native';
 import { AppText } from '../src/components/AppText';
 import { ChoiceRow } from '../src/components/ChoiceRow';
 import { PressableFade } from '../src/components/PressableFade';
 import { Screen } from '../src/components/Screen';
+import { TextAction } from '../src/components/TextAction';
 import { TopBar } from '../src/components/TopBar';
 import { TroubleLine } from '../src/components/TroubleLine';
 import { getDB } from '../src/db/client';
@@ -16,6 +17,7 @@ import { useAreaStore } from '../src/store/useAreaStore';
 import { useThreadStore } from '../src/store/useThreadStore';
 import { screenPadding } from '../src/theme/tokens';
 import { useColors } from '../src/theme/useTheme';
+import { pickDate } from '../src/time/pickDate';
 
 /** Narrows the thread to one area, or takes it back to a month. */
 export default function LookBackScreen(): ReactElement {
@@ -61,6 +63,20 @@ export default function LookBackScreen(): ReactElement {
       });
   };
 
+  const chooseDay = (): void => {
+    setTrouble(null);
+    pickDate(clock.today, clock.today)
+      .then(day => {
+        if (!day || leaving.current) return;
+        leaving.current = true;
+        router.replace(`/day/${day}` as Href);
+      })
+      .catch(e => {
+        console.warn('Could not open the calendar', e);
+        setTrouble("The calendar didn't open. Try again.");
+      });
+  };
+
   const rows: { key: string; label: string; month: string | null }[] = [
     { key: 'newest', label: 'From today', month: null },
     ...months.map(month => ({ key: month, label: monthLabel(month, clock.today), month })),
@@ -68,7 +84,9 @@ export default function LookBackScreen(): ReactElement {
 
   return (
     <Screen>
-      <TopBar label="Close" onPress={close} />
+      <TopBar label="Close" onPress={close}>
+        <TextAction label="Choose a day" onPress={chooseDay} tone="quiet" />
+      </TopBar>
       <ScrollView
         contentContainerStyle={{ paddingTop: 16, paddingHorizontal: screenPadding, paddingBottom: 64 }}
         showsVerticalScrollIndicator={false}

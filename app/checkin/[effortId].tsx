@@ -151,7 +151,7 @@ function PastCheckin({ date }: { date: string }): ReactElement {
         getCheckinForEffortOn(db, effortId, date),
       ]);
       // A new check-in only goes to an effort that is still in use.
-      if (!effort || (!existing && effort.archivedAt) || !canCheckInOn(date, clock.today, existing !== null)) {
+      if (!effort || (!existing && effort.archivedAt) || !canCheckInOn(date, clock.today)) {
         close();
         return;
       }
