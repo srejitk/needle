@@ -91,7 +91,7 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 
 ## 8. Notes from step 6 (photos)
 
-- TODO (step 8): exclude `files/photos/` from Android Auto Backup (`dataExtractionRules` / `fullBackupContent`); the folder holds prints (`<id>.jpg`) and thumbs (`<id>_t.jpg`). The DB stores file names only.
+- Done in December 2026 (`plugins/withPhotosOutOfBackup.js`): exclude `files/photos/` from Android Auto Backup (`dataExtractionRules` / `fullBackupContent`); the folder holds prints (`<id>.jpg`) and thumbs (`<id>_t.jpg`). The DB stores file names only.
 - The image-picker plugin is set with `photosPermission/cameraPermission/microphonePermission: false`: no CAMERA or RECORD_AUDIO; the system photo picker needs no media permission.
 
 ## 9. Decisions from the UI/UX review (December 2026)
@@ -104,7 +104,7 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 - **Colours come from `useColors()`**, never from `areas.color` in the database, so both themes keep their contrast.
 - **Every past day can be opened** (`app/day/[date].tsx`), from its heading in the Thread, or by date from Look back. Check-ins can be added and changed on any of them. "Forgot one?" is still only offered for the past week, so the thread never asks about older gaps.
 - **A day can hold the person's own words** (`day_notes`, one row per day, tied to no effort). They tie no knot and don't count as something moved. Backups moved to format 2 because of them (now format 3, see section 10); format 1 copies still restore.
-- Still open: the Auto Backup exclusion for photos (section 8).
+- Photos stay out of Android's automatic cloud backup (`plugins/withPhotosOutOfBackup.js`). A move to a new phone still takes them. Releases: see `docs/releasing.md`.
 
 ## 10. The year as a strip (December 2026)
 

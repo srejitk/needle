@@ -1,0 +1,120 @@
+name: Release
+
+# Started by hand from main. A pull request that changes this file builds the app too,
+# to prove the build still works, but signs and publishes nothing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/release.yml']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      APP_VARIANT: production
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # Fail in seconds, not after a full build.
+      - name: Check that this can be released
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+          HAS_KEY: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.RELEASE_KEYSTORE_PASSWORD != '' }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Releases are made from main."; exit 1
+          fi
+          if [ "$HAS_KEY" != true ]; then
+            echo "::error::The signing key is missing. See docs/releasing.md."; exit 1
+          fi
+          if [ -n "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")" ]; then
+            echo "::error::$TAG is already released. Raise the version in package.json first."; exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: npm ci --no-audit --no-fund
+      - run: npx expo prebuild --platform android --no-install
+      # 64-bit phones only: about a quarter of the native code to compile and to download.
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain
+
+      - name: Check what was built
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -E '^(package|targetSdkVersion|uses-permission|native-code)' badging.txt
+          ls -lh "$apk"
+          grep -q "^package: name='com.sreejithk.needle' .*versionName='$VERSION'" badging.txt
+          ! grep -q SYSTEM_ALERT_WINDOW badging.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  # Its own job, so the key is never on a machine that ran code from npm packages.
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk
+
+      # The build signs with Android's public debug key. This replaces it with ours.
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          APK: needle-${{ needs.build.outputs.version }}.apk
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          key="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$key"' EXIT
+          printf %s "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:KEYSTORE_PASSWORD --out "$APK" app-release.apk
+          "$tools/apksigner" verify --print-certs "$APK" | tee certs.txt
+          if grep -q 'CN=Android Debug' certs.txt; then
+            echo "::error::Still signed with the debug key."; exit 1
+          fi
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "needle-$VERSION.apk" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Needle $VERSION" --generate-notes

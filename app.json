@@ -2,17 +2,12 @@
   "expo": {
     "name": "Needle",
     "slug": "needle",
-    "version": "0.7.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "needle",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#F4F1EC",
-    "ios": {
-      "bundleIdentifier": "com.sreejithk.needle"
-    },
     "android": {
-      "package": "com.sreejithk.needle",
       "adaptiveIcon": {
         "backgroundColor": "#F4F1EC",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -20,8 +15,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 8
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       "expo-router",
@@ -37,8 +31,8 @@
           }
         }
       ],
-      "expo-dev-client",
       "expo-sqlite",
+      "./plugins/withPhotosOutOfBackup",
       [
         "expo-image-picker",
         {
