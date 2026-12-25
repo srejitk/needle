@@ -85,5 +85,22 @@ CREATE TABLE IF NOT EXISTS day_notes (
   updated_at TEXT NOT NULL
 )`;
 
+// Migration 4: photos kept with a day itself, tied to no check-in.
+export const CREATE_DAY_PHOTOS = `
+CREATE TABLE IF NOT EXISTS day_photos (
+  id TEXT PRIMARY KEY,
+  log_date TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  thumb_name TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+)`;
+
+export const CREATE_DAY_PHOTO_INDEXES = [
+  'CREATE INDEX IF NOT EXISTS idx_day_photos_log_date ON day_photos(log_date)',
+];
+
 // Migration 2: the "what do you want to keep moving?" answer from onboarding.
 export const ADD_EFFORT_INTENT = 'ALTER TABLE efforts ADD COLUMN intent TEXT';

@@ -1,4 +1,4 @@
-import type { Size, ThreadEntry } from '../../db/types';
+import type { Size, DayPhoto, ThreadEntry } from '../../db/types';
 import {
   buildChapters,
   buildViewChapters,
@@ -55,13 +55,16 @@ describe('buildChapters', () => {
 
   it('a day with only words is not a quiet day, and its words come before its entries', () => {
     const notes = { '2026-10-18': 'Rain all day.', '2026-10-17': 'Moved house.' };
-    const items = buildChapters([entry('a', '2026-10-17')], TODAY, '2026-10-17', true, false, notes);
+    const items = buildChapters([entry('a', '2026-10-17')], TODAY, '2026-10-17', true, false, { notes, dayPhotos: {} });
     expect(keys(items)).toEqual([
       'day:2026-10-20', 'still-open', 'quiet:2026-10-19',
       'day:2026-10-18', 'note:2026-10-18',
       'day:2026-10-17', 'note:2026-10-17', 'entry:a',
     ]);
-    expect(keys(buildViewChapters([entry('a', '2026-10-17')], TODAY, notes)).slice(0, 3)).toEqual([
+    const photo = { id: 'p1', logDate: '2026-10-18' } as DayPhoto;
+    const pictured = buildViewChapters([], TODAY, { notes: {}, dayPhotos: { '2026-10-18': [photo] } });
+    expect(pictured[1]).toMatchObject({ kind: 'note', day: '2026-10-18', text: '', photos: [photo] });
+    expect(keys(buildViewChapters([entry('a', '2026-10-17')], TODAY, { notes, dayPhotos: {} })).slice(0, 3)).toEqual([
       'day:2026-10-18', 'note:2026-10-18', 'day:2026-10-17',
     ]);
   });

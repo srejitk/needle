@@ -43,15 +43,25 @@ export interface ThreadEntry extends Checkin {
   smallestText: string;
 }
 
-export interface Photo {
+/** A photo in the photos folder. */
+export interface PhotoFile {
   id: string;
-  checkinId: string;
   fileName: string;
   thumbName: string;
   width: number;
   height: number;
   sort: number;
   createdAt: string;
+}
+
+/** A photo on a check-in. */
+export interface Photo extends PhotoFile {
+  checkinId: string;
+}
+
+/** A photo kept with a day itself. */
+export interface DayPhoto extends PhotoFile {
+  logDate: string;
 }
 
 export type ThemeChoice = 'system' | 'light' | 'dark';

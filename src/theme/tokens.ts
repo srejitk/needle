@@ -78,7 +78,7 @@ export function tint(color: string, base: string, amount: number): string {
 }
 
 /** How strongly an area colours its card. Stone text stays above 4.5:1 on all of them. */
-export const CARD_TINT = 0.2;
+export const CARD_TINT = 0.26;
 
 export type Scheme = 'light' | 'dark';
 
@@ -94,6 +94,7 @@ export const fontFamilies = {
 } as const;
 
 export type TextVariant =
+  | 'year'
   | 'figure'
   | 'display'
   | 'title'
@@ -110,6 +111,8 @@ export type TextVariant =
  * AppText; sizes, line heights and tracking come from here, and the colour from `variantInk`.
  */
 export const typeScale: Record<TextVariant, TextStyle> = {
+  // The year, on the first page of its carousel.
+  year: { fontFamily: fontFamilies.display, fontSize: 104, lineHeight: 112, letterSpacing: -3 },
   // Big times.
   figure: { fontFamily: fontFamilies.display, fontSize: 44, lineHeight: 56, letterSpacing: -0.44 },
   // Screen headlines.
@@ -130,6 +133,7 @@ export const typeScale: Record<TextVariant, TextStyle> = {
 
 /** The colour each variant is set in. */
 export const variantInk: Record<TextVariant, 'stone' | 'quiet'> = {
+  year: 'stone',
   figure: 'stone',
   display: 'stone',
   title: 'stone',
@@ -144,6 +148,7 @@ export const variantInk: Record<TextVariant, 'stone' | 'quiet'> = {
 
 /** Line heights as numbers, for layout tuned against a line (offsets, negative margins). */
 export const lineHeights = {
+  year: 112,
   figure: 56,
   display: 44,
   title: 38,

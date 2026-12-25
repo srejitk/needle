@@ -14,7 +14,7 @@ import { getThreadYears } from '../src/db/queries/checkins';
 import type { ThreadEntry } from '../src/db/types';
 import { useClock } from '../src/hooks/useClock';
 import { openDays } from '../src/logic/pastDays';
-import { WHOLE_THREAD, buildChapters, buildViewChapters, monthLabel, type ThreadItem } from '../src/logic/thread';
+import { WHOLE_THREAD, buildChapters, buildViewChapters, keptDays, monthLabel, type ThreadItem } from '../src/logic/thread';
 import { MIN_REVIEW_DAYS, reviewYear } from '../src/logic/yearReview';
 import { useAreaStore } from '../src/store/useAreaStore';
 import { useEffortStore } from '../src/store/useEffortStore';
@@ -64,6 +64,7 @@ export default function ThreadScreen(): ReactElement {
   const entries = useThreadStore(s => s.entries);
   const photosByCheckin = useThreadStore(s => s.photosByCheckin);
   const notes = useThreadStore(s => s.notes);
+  const dayPhotos = useThreadStore(s => s.dayPhotos);
   const oldestLoaded = useThreadStore(s => s.oldestLoaded);
   const reachedEnd = useThreadStore(s => s.reachedEnd);
   const loaded = useThreadStore(s => s.loaded);
@@ -110,15 +111,15 @@ export default function ThreadScreen(): ReactElement {
   }, [setView]);
 
   const hasHistory = useMemo(
-    () => entries.some(e => e.logDate < clock.today) || Object.keys(notes).some(day => day < clock.today),
-    [entries, notes, clock.today],
+    () => entries.some(e => e.logDate < clock.today) || keptDays({ notes, dayPhotos }).some(day => day < clock.today),
+    [entries, notes, dayPhotos, clock.today],
   );
   const items = useMemo(
     () =>
       narrowed
-        ? buildViewChapters(entries, clock.today, notes)
-        : buildChapters(entries, clock.today, oldestLoaded, hasHistory, letBe, notes),
-    [entries, clock.today, oldestLoaded, hasHistory, narrowed, letBe, notes],
+        ? buildViewChapters(entries, clock.today, { notes, dayPhotos })
+        : buildChapters(entries, clock.today, oldestLoaded, hasHistory, letBe, { notes, dayPhotos }),
+    [entries, clock.today, oldestLoaded, hasHistory, narrowed, letBe, notes, dayPhotos],
   );
   const isEmpty = items.some(i => i.kind === 'empty');
 
@@ -138,6 +139,7 @@ export default function ThreadScreen(): ReactElement {
   }, [items, forgotten, clock.today, yearReady, endingYear, narrowed, isEmpty]);
   const openYear = useCallback((year: number) => router.push(`/year/${year}` as Href), [router]);
   const openDay = useCallback((day: string) => router.push(`/day/${day}` as Href), [router]);
+  const openKept = useCallback((day: string) => router.push(`/kept/${day}` as Href), [router]);
   const openLookBack = useCallback(() => router.push('/look-back' as Href), [router]);
 
   const openMemory = useCallback(
@@ -207,7 +209,7 @@ export default function ThreadScreen(): ReactElement {
             />
           );
         case 'note':
-          return <NoteRow note={item} onPress={openDay} />;
+          return <NoteRow note={item} onPress={openKept} />;
         case 'entry': {
           const first = listItems[index - 1]?.kind !== 'entry';
           return (
@@ -229,7 +231,7 @@ export default function ThreadScreen(): ReactElement {
           return <YearRow year={item.year} paddingTop={barHeight + FIRST_CHAPTER_GAP} onPress={openYear} />;
       }
     },
-    [listItems, barHeight, isEmpty, openMemory, openDay, openYear, forgotten, photosByCheckin],
+    [listItems, barHeight, isEmpty, openMemory, openDay, openKept, openYear, forgotten, photosByCheckin],
   );
 
   return (

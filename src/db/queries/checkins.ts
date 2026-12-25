@@ -116,6 +116,9 @@ export async function getMovedSince(
   return rows.map(r => ({ logDate: r.log_date, areaId: r.area_id }));
 }
 
+/** Every day with a check-in, the person's own words, or photos of its own. */
+const KEPT_DAYS = `SELECT log_date FROM checkins UNION SELECT log_date FROM day_notes UNION SELECT log_date FROM day_photos`;
+
 /** The months with something on them ('YYYY-MM'), newest first, for one area or all of them. */
 export async function getThreadMonths(db: SQLiteDatabase, areaId: AreaId | null): Promise<string[]> {
   const rows = await db.getAllAsync<{ month: string }>(
@@ -193,15 +196,15 @@ export async function getDayEntries(db: SQLiteDatabase, logDate: string): Promis
 export async function getThreadYears(db: SQLiteDatabase): Promise<{ year: number; days: number }[]> {
   const rows = await db.getAllAsync<{ year: string; days: number }>(
     `SELECT substr(log_date, 1, 4) AS year, COUNT(*) AS days
-     FROM (SELECT log_date FROM checkins UNION SELECT log_date FROM day_notes)
+     FROM (${KEPT_DAYS})
      GROUP BY year ORDER BY year DESC`,
   );
   return rows.map(r => ({ year: Number(r.year), days: r.days }));
 }
 
-/** The most recent days with a check-in or the person's own words. Takes a date to stop before, and how many. */
+/** The most recent days with anything on them. Takes a date to stop before, and how many. */
 export const THREAD_DAYS = `SELECT log_date
-       FROM (SELECT log_date FROM checkins UNION SELECT log_date FROM day_notes)
+       FROM (${KEPT_DAYS})
        WHERE log_date < ? ORDER BY log_date DESC LIMIT ?`;
 
 const THREAD_AREA_DAYS = `SELECT DISTINCT d.log_date

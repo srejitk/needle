@@ -112,6 +112,7 @@ export default function RootLayout(): ReactElement | null {
         {/* Opening a day is the same kind of quiet step: one fade. */}
         <Stack.Screen name="day/[date]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="look-back" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
+        <Stack.Screen name="kept/[date]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="year/[year]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="settings" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="checkin/[effortId]" options={{ presentation: 'transparentModal', animation: 'fade' }} />

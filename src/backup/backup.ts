@@ -118,7 +118,7 @@ export async function openBackup(): Promise<ReadyBackup | null> {
         if (!entry) continue;
         const file = new File(incoming, name);
         file.create({ overwrite: true });
-        file.write(await readZipEntry(source, entry));
+        await file.write(await readZipEntry(source, entry));
         names.push(name);
       }
       return {

@@ -1,4 +1,4 @@
-import type { AreaId, ThreadEntry } from '../db/types';
+import type { AreaId, DayPhoto, ThreadEntry } from '../db/types';
 import { MONTHS, WEEKDAYS, formatDayLabel, formatTime, pad, parseLogDate, previousDay, todayString } from './dates';
 import { sizeLabel, sizeText } from './sizes';
 
@@ -21,12 +21,14 @@ export interface EntryItem {
   entry: ThreadEntry;
 }
 
-/** The person's own words for a day. */
+/** What is kept with a day itself: the person's own words, photos, or both. */
 export interface NoteItem {
   kind: 'note';
   key: string;
   day: string;
+  /** Empty for a day with only photos. */
   text: string;
+  photos: DayPhoto[];
 }
 
 export type ThreadItem =
@@ -89,7 +91,9 @@ export function formatMemoryMeta(entry: ThreadEntry, today: string, is24Hour = t
   return `${day}${year}${time} · ${sizeLabel(entry.size)}`;
 }
 
-function dayItems(logDate: string, today: string, entries: ThreadEntry[], note: string | undefined): ThreadItem[] {
+function dayItems(logDate: string, today: string, entries: ThreadEntry[], kept: KeptWithDays): ThreadItem[] {
+  const text = kept.notes[logDate] ?? '';
+  const photos = kept.dayPhotos[logDate] ?? [];
   return [
     {
       kind: 'chapter',
@@ -98,9 +102,22 @@ function dayItems(logDate: string, today: string, entries: ThreadEntry[], note: 
       date: formatShortDate(logDate, today),
       day: logDate,
     },
-    ...(note ? [{ kind: 'note' as const, key: `note:${logDate}`, day: logDate, text: note }] : []),
+    ...(text || photos.length > 0 ? [{ kind: 'note' as const, key: `note:${logDate}`, day: logDate, text, photos }] : []),
     ...entries.map(entry => ({ kind: 'entry' as const, key: `entry:${entry.id}`, entry })),
   ];
+}
+
+/** Words and photos kept with days, by log date. */
+export interface KeptWithDays {
+  notes: Record<string, string>;
+  dayPhotos: Record<string, DayPhoto[]>;
+}
+
+const NOTHING_KEPT: KeptWithDays = { notes: {}, dayPhotos: {} };
+
+/** The days with words or photos of their own. */
+export function keptDays({ notes, dayPhotos }: KeptWithDays): string[] {
+  return [...new Set([...Object.keys(notes), ...Object.keys(dayPhotos)])];
 }
 
 /** The oldest log date among the entries, or null when there are none. */
@@ -149,11 +166,11 @@ export function monthLabel(month: string, today: string): string {
 export function buildViewChapters(
   entries: ThreadEntry[],
   today: string,
-  notes: Record<string, string> = {},
+  kept: KeptWithDays = NOTHING_KEPT,
 ): ThreadItem[] {
   const byDate = groupByDate(entries);
-  const days = [...new Set([...byDate.keys(), ...Object.keys(notes)])].sort().reverse();
-  return days.flatMap(day => dayItems(day, today, byDate.get(day) ?? [], notes[day]));
+  const days = [...new Set([...byDate.keys(), ...keptDays(kept)])].sort().reverse();
+  return days.flatMap(day => dayItems(day, today, byDate.get(day) ?? [], kept));
 }
 
 /**
@@ -168,19 +185,19 @@ export function buildChapters(
   oldestLoadedDate: string | null,
   hasHistory: boolean,
   letBe = false,
-  notes: Record<string, string> = {},
+  kept: KeptWithDays = NOTHING_KEPT,
 ): ThreadItem[] {
   const byDate = groupByDate(entries);
   const items: ThreadItem[] = [];
 
   function pushDay(logDate: string): void {
-    items.push(...dayItems(logDate, today, byDate.get(logDate) ?? [], notes[logDate]));
+    items.push(...dayItems(logDate, today, byDate.get(logDate) ?? [], kept));
   }
 
   const todays = byDate.get(today);
   if (todays) pushDay(today);
   else {
-    const [chapter, ...rest] = dayItems(today, today, [], notes[today]);
+    const [chapter, ...rest] = dayItems(today, today, [], kept);
     // "Let it be" was their word on today, so it reads like any other quiet day.
     items.push(hasHistory && letBe && rest.length === 0 ? { ...(chapter as ChapterItem), quiet: 'one' } : chapter, ...rest);
     if (!hasHistory || !letBe) items.push(hasHistory ? { kind: 'stillOpen', key: 'still-open' } : { kind: 'empty', key: 'empty' });
@@ -216,7 +233,7 @@ export function buildChapters(
   const stop = oldestLoadedDate ?? oldestLogDate(entries);
   if (stop !== null) {
     for (let day = previousDay(today); day >= stop; day = previousDay(day)) {
-      if (byDate.has(day) || notes[day]) {
+      if (byDate.has(day) || kept.notes[day] || kept.dayPhotos[day]) {
         flushRun();
         pushDay(day);
       } else run.push(day);

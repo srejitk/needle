@@ -1,64 +1,91 @@
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
-import { View, useWindowDimensions, type FlatList, type ListRenderItemInfo } from 'react-native';
-import Animated, { FadeIn, useAnimatedScrollHandler, useReducedMotion, useSharedValue } from 'react-native-reanimated';
+import { PixelRatio, View, useWindowDimensions, type FlatList, type LayoutChangeEvent, type ListRenderItemInfo } from 'react-native';
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type Svg from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
 import { AppText } from '../../src/components/AppText';
-import { ScalePill } from '../../src/components/ScalePill';
+import { MonthScrubber } from '../../src/components/MonthScrubber';
 import { Screen } from '../../src/components/Screen';
+import { TextAction } from '../../src/components/TextAction';
 import { TopBar } from '../../src/components/TopBar';
 import { TroubleLine } from '../../src/components/TroubleLine';
-import { ClosingPage, MomentColumn, OpeningPage } from '../../src/components/YearColumns';
+import { STRIP_FONT_SCALE } from '../../src/components/YearMoment';
+import { CoverPage, MonthPage } from '../../src/components/YearPages';
+import { POSTER, YearPoster } from '../../src/components/YearPoster';
 import { getDB } from '../../src/db/client';
 import { getEntriesBetween } from '../../src/db/queries/checkins';
 import { getNotesBetween } from '../../src/db/queries/dayNotes';
+import { getDayPhotosBetween } from '../../src/db/queries/dayPhotos';
 import { getPhotosBetween } from '../../src/db/queries/photos';
-import type { ThreadEntry } from '../../src/db/types';
 import { useClock } from '../../src/hooks/useClock';
-import { groupByCheckin } from '../../src/logic/photos';
+import { groupByCheckin, groupByDay } from '../../src/logic/photos';
 import {
-  columnAt,
+  areasByDay,
   coverPhotos,
-  daysLeftIn,
   parseYear,
-  summarise,
   yearBounds,
-  yearColumns,
-  yearScales,
-  type YearColumn,
+  yearMonths,
+  type Moment,
   type YearData,
-  type YearScale,
 } from '../../src/logic/yearReview';
-import { screenPadding } from '../../src/theme/tokens';
+import { layoutMonth, posterLayout, type MonthStrip } from '../../src/logic/yearStrip';
+import { sharePicture } from '../../src/photos/sharePicture';
+import { screenPadding, spacing } from '../../src/theme/tokens';
+import { useColors } from '../../src/theme/useTheme';
 
-// A column leaves its neighbours showing at both edges, so it is clear there is more either way.
-const COLUMN_SHARE = 0.74;
-const COLUMN_MAX = 320;
-const PILL_GAP = 16;
-const PILL_HEIGHT = 50;
-const FADE_MS = 300;
+const NOTHING: YearData = { entries: [], photosByCheckin: {}, notes: {}, dayPhotos: {} };
+/** The cover leaves the first month showing at the edge, so it is clear which way to go. */
+const COVER_SHARE = 0.88;
+/** The thread runs a little above the middle: what hangs is taller than what stands. */
+const THREAD_AT = 0.47;
+const MAX_SWING = 5;
+/** Beyond this many screens a jump is a cut: a long scroll would only be a blur. */
+const GLIDE_SCREENS = 4;
+const ACTIONS_HEIGHT = 112;
+const PICTURE = { width: 1080, height: 1920 };
 
-const NOTHING: YearData = { entries: [], photosByCheckin: {}, notes: {} };
+type Page = { kind: 'cover'; key: string } | { kind: 'end'; key: string } | { kind: 'month'; key: string; strip: MonthStrip };
 
-type Page = { kind: 'opening'; key: string } | { kind: 'closing'; key: string } | { kind: 'column'; key: string; column: YearColumn };
+async function readYear(year: number): Promise<YearData> {
+  const { from, before } = yearBounds(year);
+  const db = getDB();
+  const [entries, photos, notes, dayPhotos] = await Promise.all([
+    getEntriesBetween(db, from, before),
+    getPhotosBetween(db, from, before),
+    getNotesBetween(db, from, before),
+    getDayPhotosBetween(db, from, before),
+  ]);
+  return { entries, photosByCheckin: groupByCheckin(photos), notes, dayPhotos: groupByDay(dayPhotos) };
+}
 
-/** A year as a carousel: a column for each day or month, on one thread, January to December. */
+/** A year as one long strip to pull through: the thread sideways, with what was kept hanging from it. */
 export default function YearScreen(): ReactElement {
   const params = useLocalSearchParams<{ year: string }>();
   const year = parseYear(params.year);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const clock = useClock();
+  const colors = useColors();
   const reduceMotion = useReducedMotion();
   const { width: screenWidth } = useWindowDimensions();
-  const width = Math.round(Math.min(COLUMN_MAX, screenWidth * COLUMN_SHARE));
   const [data, setData] = useState<YearData | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<YearScale | null>(null);
-  /** Where the list starts when the scale changes. */
-  const [startAt, setStartAt] = useState(0);
+  const [height, setHeight] = useState(0);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareTrouble, setShareTrouble] = useState<string | null>(null);
   const list = useRef<FlatList<Page>>(null);
+  const poster = useRef<Svg>(null);
   const scrollX = useSharedValue(0);
+  const swing = useSharedValue(0);
 
   // On every focus, so a memory edited from here comes back changed.
   useFocusEffect(
@@ -68,13 +95,11 @@ export default function YearScreen(): ReactElement {
         return;
       }
       let cancelled = false;
-      const { from, before } = yearBounds(year);
-      const db = getDB();
-      Promise.all([getEntriesBetween(db, from, before), getPhotosBetween(db, from, before), getNotesBetween(db, from, before)])
-        .then(([entries, photos, notes]) => {
+      readYear(year)
+        .then(found => {
           if (cancelled) return;
           setTrouble(null);
-          setData({ entries, photosByCheckin: groupByCheckin(photos), notes });
+          setData(found);
         })
         .catch(e => {
           console.warn('Could not read the year', e);
@@ -86,42 +111,84 @@ export default function YearScreen(): ReactElement {
     }, [year]),
   );
 
-  const scales = useMemo(() => yearScales(data ?? NOTHING), [data]);
-  // The picked moments, when there are enough days to pick from.
-  const scale = chosen && scales.includes(chosen) ? chosen : scales.includes('moments') ? 'moments' : 'days';
-  const columns = useMemo(() => yearColumns(data ?? NOTHING, scale), [data, scale]);
-  const summary = useMemo(() => summarise(data ?? NOTHING), [data]);
-  const cover = useMemo(() => coverPhotos(data ?? NOTHING), [data]);
-  const pages = useMemo<Page[]>(
-    () => [
-      { kind: 'opening', key: 'opening' },
-      ...columns.map((column): Page => ({ kind: 'column', key: column.key, column })),
-      { kind: 'closing', key: 'closing' },
-    ],
-    [columns],
-  );
-
-  /** The day last looked at, so going out to its month and back in returns to it. */
-  const place = useRef<string | null>(null);
-  const changeScale = (next: YearScale): void => {
-    if (!data) return;
-    const page = Math.round(scrollX.value / width);
-    const nextColumns = yearColumns(data, next);
-    // The opening and closing pages keep their places; a column goes to the one nearest its day.
-    let at = page <= 0 ? 0 : nextColumns.length + 1;
-    if (page > 0 && page <= columns.length) {
-      const { span, key, date } = columns[page - 1];
-      if (span === 'day' || !place.current?.startsWith(key)) place.current = date;
-      at = columnAt(nextColumns, place.current) + 1;
-    }
-    scrollX.value = at * width;
-    setStartAt(at);
-    setChosen(next);
+  // A hidden screen can measure as nothing. Taking that would drop the strip, and its place with it.
+  const measure = (e: LayoutChangeEvent): void => {
+    const next = Math.round(e.nativeEvent.layout.height);
+    if (next > 0) setHeight(next);
   };
 
-  const onScroll = useAnimatedScrollHandler(e => {
-    scrollX.value = e.contentOffset.x;
+  const threadY = Math.round(height * THREAD_AT);
+  const areas = useMemo(() => areasByDay(data ?? NOTHING), [data]);
+  const cover = useMemo(() => coverPhotos(data ?? NOTHING), [data]);
+  const picture = useMemo(() => posterLayout(areas, year ?? 0, clock.today), [areas, year, clock.today]);
+  const pages = useMemo<Page[]>(() => {
+    const lanes = {
+      above: threadY,
+      below: height - threadY,
+      maxPrint: Math.min(300, screenWidth * 0.68),
+      fontScale: Math.min(STRIP_FONT_SCALE, PixelRatio.getFontScale()),
+    };
+    return [
+      { kind: 'cover', key: 'cover' },
+      ...yearMonths(data ?? NOTHING).map((m): Page => ({ kind: 'month', key: m.key, strip: layoutMonth(m, lanes) })),
+      { kind: 'end', key: 'end' },
+    ];
+  }, [data, height, threadY, screenWidth]);
+
+  const coverWidth = Math.round(Math.min(480, screenWidth * COVER_SHARE));
+  // Where each page starts, and where the last one ends.
+  const offsets = useMemo(() => {
+    const starts = [0];
+    for (const page of pages) {
+      const width = page.kind === 'month' ? page.strip.width : page.kind === 'cover' ? coverWidth : screenWidth;
+      starts.push(starts[starts.length - 1] + width);
+    }
+    return starts;
+  }, [pages, coverWidth, screenWidth]);
+
+  const showCurrent = useCallback(
+    (index: number) => setCurrent(pages[index]?.kind === 'month' ? pages[index].key : null),
+    [pages],
+  );
+  useAnimatedReaction(
+    () => {
+      const middle = scrollX.value + screenWidth / 2;
+      let index = 0;
+      while (index < offsets.length - 2 && offsets[index + 1] <= middle) index += 1;
+      return index;
+    },
+    (index, previous) => {
+      if (index !== previous) scheduleOnRN(showCurrent, index);
+    },
+    [offsets, screenWidth, showCurrent],
+  );
+
+  // What hangs from the thread lags behind the pull, then settles.
+  const settle = { damping: 7, stiffness: 70, mass: 0.8 };
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: e => {
+      const pull = e.contentOffset.x - scrollX.value;
+      scrollX.value = e.contentOffset.x;
+      if (reduceMotion) return;
+      const target = Math.max(-MAX_SWING, Math.min(MAX_SWING, pull * 0.16));
+      swing.value += (target - swing.value) * 0.18;
+    },
+    onEndDrag: () => {
+      if (!reduceMotion) swing.value = withSpring(0, settle);
+    },
+    onMomentumEnd: () => {
+      if (!reduceMotion) swing.value = withSpring(0, settle);
+    },
   });
+
+  const goTo = (offset: number): void => {
+    const far = Math.abs(offset - scrollX.value) > screenWidth * GLIDE_SCREENS;
+    list.current?.scrollToOffset({ offset, animated: !far && !reduceMotion });
+  };
+  const goToMonth = (month: string): void => {
+    const index = pages.findIndex(p => p.key === month);
+    if (index >= 0) goTo(offsets[index]);
+  };
 
   const leaving = useRef(false);
   const close = (): void => {
@@ -130,97 +197,109 @@ export default function YearScreen(): ReactElement {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
-  const openMemory = useCallback(
-    (entry: ThreadEntry) => router.push(`/memory/${entry.id}?from=year` as Href),
+  const open = useCallback(
+    (moment: Moment) =>
+      router.push((moment.entry ? `/memory/${moment.entry.id}?from=year` : `/kept/${moment.date}?from=year`) as Href),
     [router],
   );
-  const openDay = useCallback((date: string) => router.push(`/day/${date}` as Href), [router]);
-  const restart = useCallback(
-    () => list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion }),
-    [reduceMotion],
-  );
 
-  const bottomInset = insets.bottom + (scales.length > 1 ? PILL_GAP * 2 + PILL_HEIGHT : PILL_GAP);
-  const photosByCheckin = data?.photosByCheckin;
-  const renderItem = useCallback(
-    ({ item, index }: ListRenderItemInfo<Page>): ReactElement | null => {
-      if (year === null || !photosByCheckin) return null;
-      switch (item.kind) {
-        case 'opening':
-          return <OpeningPage width={width} bottomInset={bottomInset} year={year} summary={summary} photos={cover} />;
-        case 'closing':
-          return (
-            <ClosingPage
-              width={width}
-              bottomInset={bottomInset}
-              year={year}
-              summary={summary}
-              daysLeft={daysLeftIn(year, clock.today)}
-              onRestart={restart}
-            />
-          );
-        case 'column':
-          return (
-            <MomentColumn
-              column={item.column}
-              index={index}
-              width={width}
-              bottomInset={bottomInset}
-              photosByCheckin={photosByCheckin}
-              scrollX={scrollX}
-              reduceMotion={reduceMotion}
-              onPress={openMemory}
-              onPressDay={openDay}
-            />
-          );
-      }
-    },
-    [year, photosByCheckin, width, bottomInset, summary, cover, clock.today, restart, scrollX, reduceMotion, openMemory, openDay],
+  const share = (): void => {
+    if (sharing || !poster.current) return;
+    setSharing(true);
+    setShareTrouble(null);
+    sharePicture(poster.current, `needle-${year}`, PICTURE)
+      .catch(e => {
+        console.warn('Could not share the picture', e);
+        setShareTrouble("The picture didn't come out. Try again.");
+      })
+      .finally(() => setSharing(false));
+  };
+
+  const posterWidth = Math.round(
+    Math.min(screenWidth - screenPadding * 2, ((height - ACTIONS_HEIGHT) * POSTER.width) / POSTER.height),
   );
+  const renderPage = ({ item }: ListRenderItemInfo<Page>): ReactElement | null => {
+    if (year === null) return null;
+    switch (item.kind) {
+      case 'cover':
+        return (
+          <CoverPage width={coverWidth} height={height} threadY={threadY} year={year} days={areas.size} photos={cover} />
+        );
+      case 'month':
+        return <MonthPage strip={item.strip} height={height} threadY={threadY} swing={swing} onPress={open} />;
+      case 'end':
+        return (
+          <View style={{ width: screenWidth, height, alignItems: 'center', justifyContent: 'center', gap: spacing.xl }}>
+            {/* The thread runs into the picture. */}
+            <View
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: threadY - 0.75,
+                width: (screenWidth - posterWidth) / 2,
+                height: 1.5,
+                backgroundColor: colors.thread,
+              }}
+            />
+            <View style={{ borderWidth: 1, borderColor: colors.hairline, borderRadius: 4, overflow: 'hidden' }}>
+              <YearPoster svgRef={poster} year={year} layout={picture} days={areas.size} width={posterWidth} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: spacing.xxl }}>
+              <TextAction
+                label={sharing ? 'Drawing it…' : 'Share this picture'}
+                onPress={share}
+                disabled={sharing}
+                accessibilityHint="It shows the shape of your year, and none of your words or photos"
+              />
+              <TextAction label="Back to the start" onPress={() => goTo(0)} tone="quiet" />
+            </View>
+            <TroubleLine>{shareTrouble}</TroubleLine>
+          </View>
+        );
+    }
+  };
+
+  const months = pages.flatMap(p => (p.kind === 'month' ? [p.key] : []));
 
   return (
     <Screen>
-      <TopBar label="Close" onPress={close}>
-        {year !== null ? <AppText variant="label">{year}</AppText> : null}
-      </TopBar>
+      <TopBar label="Close" onPress={close} />
       {trouble ? (
         <View style={{ paddingHorizontal: screenPadding, paddingTop: 16 }}>
           <TroubleLine>{trouble}</TroubleLine>
         </View>
-      ) : data && summary.days === 0 ? (
+      ) : data && areas.size === 0 ? (
         <AppText variant="title" ink="quiet" style={{ paddingHorizontal: screenPadding, paddingTop: 40 }}>
           {`Nothing on your thread from ${year}.`}
         </AppText>
-      ) : data ? (
+      ) : data && year !== null ? (
         <>
-          <Animated.View key={scale} entering={reduceMotion ? undefined : FadeIn.duration(FADE_MS)} style={{ flex: 1 }}>
-            <Animated.FlatList
-              ref={list}
-              data={pages}
-              renderItem={renderItem}
-              keyExtractor={page => page.key}
-              horizontal
-              // Offsets leave the side padding out: scrolling to one puts that column in the middle.
-              getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-              initialScrollIndex={startAt}
-              contentContainerStyle={{ paddingHorizontal: (screenWidth - width) / 2 }}
-              snapToInterval={width}
-              decelerationRate="fast"
-              showsHorizontalScrollIndicator={false}
-              onScroll={onScroll}
-              scrollEventThrottle={16}
-              initialNumToRender={3}
-              windowSize={7}
-            />
-          </Animated.View>
-          {scales.length > 1 ? (
-            <View
-              pointerEvents="box-none"
-              style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + PILL_GAP }}
-            >
-              <ScalePill scales={scales} scale={scale} onChange={changeScale} />
-            </View>
-          ) : null}
+          <View style={{ flex: 1 }} onLayout={measure}>
+            {height > 0 ? (
+              <Animated.FlatList
+                ref={list}
+                data={pages}
+                renderItem={renderPage}
+                keyExtractor={page => page.key}
+                horizontal
+                getItemLayout={(_, index) => ({
+                  length: offsets[index + 1] - offsets[index],
+                  offset: offsets[index],
+                  index,
+                })}
+                showsHorizontalScrollIndicator={false}
+                onScroll={onScroll}
+                scrollEventThrottle={16}
+                initialNumToRender={2}
+                windowSize={5}
+              />
+            ) : null}
+          </View>
+          <View style={{ paddingBottom: insets.bottom + 8, minHeight: insets.bottom + 24 }}>
+            {months.length > 1 ? (
+              <MonthScrubber year={year} months={months} current={current} onSelect={goToMonth} />
+            ) : null}
+          </View>
         </>
       ) : null}
     </Screen>
