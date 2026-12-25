@@ -50,13 +50,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx expo prebuild --platform android --no-install
+      # After prebuild: its cache is keyed on the Gradle files that prebuild writes.
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
           cache: gradle
-      - run: npm ci --no-audit --no-fund
-      - run: npx expo prebuild --platform android --no-install
       # 64-bit phones only: about a quarter of the native code to compile and to download.
       - name: Build the APK
         working-directory: android
