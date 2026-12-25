@@ -103,3 +103,12 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 - **Work hours live in Settings** and only colour the line under an effort's time. They may be unset or cross midnight.
 - **Colours come from `useColors()`**, never from `areas.color` in the database, so both themes keep their contrast.
 - Still open: the Auto Backup exclusion for photos (section 8).
+
+## 10. The year as a carousel (December 2026)
+
+Reference: [amie.so/calendar](https://amie.so/calendar), a row of dated columns with coloured cards, piles of photos and loose handwritten lines.
+
+- `/year/[year]` runs January to December, left to right, on one sideways thread. It reads only what is already in the database.
+- **Three scales**: months, moments (the default) and every day. Moments are picked in `src/logic/yearReview.ts`: up to four days a month, photos first, then notes, then good days, leaning away from repeats and neighbouring days. Every month with a check-in keeps at least one. A year of 12 days or fewer shows them all.
+- **Ways in**: Look back lists every year, always. The thread offers the ending year at its top in December and January, once the year has three days on it.
+- Counts are only what was kept. No missed days, streaks or comparisons.

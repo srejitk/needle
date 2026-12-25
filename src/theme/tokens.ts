@@ -68,6 +68,18 @@ const dark: Palette = {
   money: '#CFB27C',
 };
 
+/** `color` laid over `base` at `amount` (0 to 1), as an opaque colour. Both are '#RRGGBB'. */
+export function tint(color: string, base: string, amount: number): string {
+  const channel = (hex: string, at: number): number => parseInt(hex.slice(at, at + 2), 16);
+  return `#${[1, 3, 5]
+    .map(at => Math.round(channel(base, at) + (channel(color, at) - channel(base, at)) * amount))
+    .map(n => n.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/** How strongly an area colours its card. Stone text stays above 4.5:1 on all of them. */
+export const CARD_TINT = 0.2;
+
 export type Scheme = 'light' | 'dark';
 
 export const palettes: Record<Scheme, Palette> = { light, dark };
@@ -87,6 +99,7 @@ export type TextVariant =
   | 'title'
   | 'lead'
   | 'body'
+  | 'quote'
   | 'small'
   | 'smallItalic'
   | 'label'
@@ -105,6 +118,8 @@ export const typeScale: Record<TextVariant, TextStyle> = {
   title: { fontFamily: fontFamilies.display, fontSize: 28, lineHeight: 38, letterSpacing: -0.28 },
   lead: { fontFamily: fontFamilies.display, fontSize: 22, lineHeight: 30 },
   body: { fontFamily: fontFamilies.display, fontSize: 19, lineHeight: 27 },
+  // A person's own words, set loose from any card.
+  quote: { fontFamily: fontFamilies.displayItalic, fontSize: 25, lineHeight: 34 },
   // Hints and quiet notes.
   small: { fontFamily: fontFamilies.displayRegular, fontSize: 16, lineHeight: 24 },
   smallItalic: { fontFamily: fontFamilies.displayItalic, fontSize: 16, lineHeight: 24 },
@@ -120,6 +135,7 @@ export const variantInk: Record<TextVariant, 'stone' | 'quiet'> = {
   title: 'stone',
   lead: 'stone',
   body: 'stone',
+  quote: 'stone',
   small: 'quiet',
   smallItalic: 'quiet',
   label: 'quiet',
@@ -133,6 +149,7 @@ export const lineHeights = {
   title: 38,
   lead: 30,
   body: 27,
+  quote: 34,
   small: 24,
   smallItalic: 24,
   label: 20,

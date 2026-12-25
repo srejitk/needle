@@ -1,6 +1,7 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { PixelRatio, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { hash } from '../logic/hash';
 import { buildThreadPath } from '../logic/threadPath';
 import { THREAD_X } from '../theme/thread';
 import { useColors } from '../theme/useTheme';
@@ -20,12 +21,7 @@ const SWAY = 4;
 
 /** A small deterministic hash of the seed to a sway between -SWAY and SWAY. */
 export function swayFor(seed: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return ((h >>> 0) % (SWAY * 2 + 1)) - SWAY;
+  return (hash(seed) % (SWAY * 2 + 1)) - SWAY;
 }
 
 interface SegmentProps extends Props {

@@ -1,4 +1,5 @@
 import type { Photo } from '../db/types';
+import { hash } from './hash';
 
 /** Longest side of the stored print, in pixels. */
 export const PRINT_MAX_SIDE = 1600;
@@ -33,13 +34,8 @@ export function photoFileNames(photoId: string): PhotoFileNames {
 
 /** A small deterministic tilt for a photo, between -MAX_TILT and +MAX_TILT degrees, in steps of a tenth. */
 export function tiltFor(photoId: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < photoId.length; i += 1) {
-    h ^= photoId.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
   const steps = MAX_TILT * 10 * 2 + 1;
-  return (((h >>> 0) % steps) - MAX_TILT * 10) / 10;
+  return ((hash(photoId) % steps) - MAX_TILT * 10) / 10;
 }
 
 /** How many photos are not shown beside the first one. */

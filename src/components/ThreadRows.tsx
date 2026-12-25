@@ -231,6 +231,28 @@ export function ForgotRow({ onPress }: { onPress: () => void }): ReactElement {
   );
 }
 
+interface YearRowProps {
+  year: number;
+  paddingTop: number;
+  onPress: (year: number) => void;
+}
+
+/** Around New Year, the way into the year's carousel, above everything else. */
+export function YearRow({ year, paddingTop, onPress }: YearRowProps): ReactElement {
+  return (
+    <FadeRow>
+      <ThreadFrame seed={`year:${year}`} top={paddingTop}>
+        <View style={{ paddingTop, paddingLeft: THREAD_TEXT_X, paddingRight: 8 }}>
+          <AppText variant="lead">{`Your ${year}, in moments`}</AppText>
+          <View style={{ paddingTop: 10 }}>
+            <TextAction label="Look through it" onPress={() => onPress(year)} accessibilityHint="Opens the year as a carousel" />
+          </View>
+        </View>
+      </ThreadFrame>
+    </FadeRow>
+  );
+}
+
 const END_TAIL = 72;
 
 /** The very end of the thread: it fades away above a quiet word. */

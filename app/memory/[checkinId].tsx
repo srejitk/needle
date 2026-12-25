@@ -107,7 +107,7 @@ function Prints({ photos, width }: PrintsProps): ReactElement {
 }
 
 export default function MemoryScreen(): ReactElement | null {
-  const { checkinId } = useLocalSearchParams<{ checkinId: string }>();
+  const { checkinId, from } = useLocalSearchParams<{ checkinId: string; from?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const textWidth = useThreadTextWidth();
@@ -209,7 +209,7 @@ export default function MemoryScreen(): ReactElement | null {
                   tone="quiet"
                   onPress={() => router.push(`/checkin/${entry.effortId}?date=${entry.logDate}` as Href)}
                 />
-                <TextAction label="Back to the thread" onPress={() => router.back()} />
+                <TextAction label={from === 'year' ? 'Back to the year' : 'Back to the thread'} onPress={() => router.back()} />
               </View>
             </View>
           </ThreadFrame>

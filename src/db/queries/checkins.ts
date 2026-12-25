@@ -165,6 +165,30 @@ export async function getThreadEntry(db: SQLiteDatabase, id: string): Promise<Th
   return row ? rowToThreadEntry(row) : null;
 }
 
+/** Everything on the thread from `fromDate` up to, not including, `beforeDate`, oldest first. */
+export async function getEntriesBetween(
+  db: SQLiteDatabase,
+  fromDate: string,
+  beforeDate: string,
+): Promise<ThreadEntry[]> {
+  const rows = await db.getAllAsync<ThreadEntryRow>(
+    `${THREAD_SELECT}
+     WHERE c.log_date >= ? AND c.log_date < ?
+     ORDER BY c.log_date ASC, c.created_at ASC`,
+    [fromDate, beforeDate],
+  );
+  return rows.map(rowToThreadEntry);
+}
+
+/** The years with something on them, newest first, and how many days each one has. */
+export async function getThreadYears(db: SQLiteDatabase): Promise<{ year: number; days: number }[]> {
+  const rows = await db.getAllAsync<{ year: string; days: number }>(
+    `SELECT substr(log_date, 1, 4) AS year, COUNT(DISTINCT log_date) AS days
+     FROM checkins GROUP BY year ORDER BY year DESC`,
+  );
+  return rows.map(r => ({ year: Number(r.year), days: r.days }));
+}
+
 /**
  * Check-ins for the `limitDays` most recent days that have any, strictly before
  * `beforeDate`, newest first. Pass tomorrow's date to include today, and an area to see only its days.
