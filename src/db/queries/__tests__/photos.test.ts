@@ -1,5 +1,5 @@
 import { makeMockDb } from '../../../testing/mockDb';
-import { addPhoto, deletePhoto, deletePhotosForCheckin, getPhotosForCheckins } from '../photos';
+import { addPhoto, deletePhoto, getPhotosForCheckins, setPhotoSort } from '../photos';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-p' }));
 
@@ -46,9 +46,9 @@ describe('photos queries', () => {
     expect(photos[0]).toMatchObject({ checkinId: 'c1', fileName: 'a.jpg', thumbName: 'a_t.jpg' });
   });
 
-  it('deletePhotosForCheckin deletes every row of the check-in', async () => {
-    await deletePhotosForCheckin(mockDb as any, 'c1');
-    expect(mockDb.runAsync).toHaveBeenCalledWith('DELETE FROM photos WHERE checkin_id = ?', ['c1']);
+  it('setPhotoSort moves one photo', async () => {
+    await setPhotoSort(mockDb as any, 'p1', 2);
+    expect(mockDb.runAsync).toHaveBeenCalledWith('UPDATE photos SET sort = ? WHERE id = ?', [2, 'p1']);
   });
 
   it('deletePhoto deletes the row', async () => {

@@ -60,9 +60,8 @@ export async function getPhotosForCheckins(
   return rows.map(rowToPhoto);
 }
 
-/** Removes every photo row of a check-in; the caller deletes the image files. */
-export async function deletePhotosForCheckin(db: SQLiteDatabase, checkinId: string): Promise<void> {
-  await db.runAsync('DELETE FROM photos WHERE checkin_id = ?', [checkinId]);
+export async function setPhotoSort(db: SQLiteDatabase, id: string, sort: number): Promise<void> {
+  await db.runAsync('UPDATE photos SET sort = ? WHERE id = ?', [sort, id]);
 }
 
 /** Removes the row only; the caller deletes the image files. */

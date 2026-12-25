@@ -93,3 +93,13 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 
 - TODO (step 8): exclude `files/photos/` from Android Auto Backup (`dataExtractionRules` / `fullBackupContent`); the folder holds prints (`<id>.jpg`) and thumbs (`<id>_t.jpg`). The DB stores file names only.
 - The image-picker plugin is set with `photosPermission/cameraPermission/microphonePermission: false`: no CAMERA or RECORD_AUDIO; the system photo picker needs no media permission.
+
+## 9. Decisions from the UI/UX review (December 2026)
+
+- **A day ends at 03:00**, not midnight (`DAY_START_HOUR`). Everything that asks for "today" goes through `todayString()`.
+- **Reminders are booked as single dates, 14 days ahead**, not as a daily trigger: a daily one can't skip the day an effort already moved. `useReminders` re-plans on every change and whenever the app opens. After two weeks away they go quiet on purpose.
+- **Backup is our own stored (uncompressed) zip** (`src/backup`), read and written one file at a time. This replaces the react-native-zip-archive and expo-document-picker plan: no extra native module to risk. A copy that was re-zipped with compression is refused with a message.
+- **First run sets one area.** The others are added from Now or Settings, so "fewer than four efforts" is a normal state everywhere.
+- **Work hours live in Settings** and only colour the line under an effort's time. They may be unset or cross midnight.
+- **Colours come from `useColors()`**, never from `areas.color` in the database, so both themes keep their contrast.
+- Still open: the Auto Backup exclusion for photos (section 8).

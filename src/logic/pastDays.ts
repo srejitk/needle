@@ -1,18 +1,21 @@
 import type { AreaId, Effort } from '../db/types';
-import { formatDayLabel, parseLogDate, previousDay, toLogDate } from './dates';
+import { WEEKDAYS, daysBefore, formatDayLabel, parseLogDate, previousDay, toLogDate } from './dates';
+
+/** How many days back a forgotten check-in can still be added. */
+export const CATCH_UP_DAYS = 7;
 
 function isLogDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && toLogDate(parseLogDate(value)) === value;
 }
 
 /**
- * Whether a check-in screen may open for `logDate`. Today and yesterday always (yesterday is
- * where a forgotten check-in can be added); older days only to edit one that exists; the future
+ * Whether a check-in screen may open for `logDate`. Today and the past week always (a
+ * forgotten check-in can be added there); older days only to edit one that exists; the future
  * and anything that is not a date, never.
  */
 export function canCheckInOn(logDate: string, today: string, hasExisting: boolean): boolean {
   if (!isLogDate(logDate) || logDate > today) return false;
-  if (logDate >= previousDay(today)) return true;
+  if (logDate >= daysBefore(today, CATCH_UP_DAYS)) return true;
   return hasExisting;
 }
 
@@ -46,4 +49,31 @@ export function pastDayCopy(logDate: string, today: string, areaName: string): P
 /** The efforts whose area is not among `movedAreas`: the ones a day is missing. */
 export function unmovedEfforts(efforts: Effort[], movedAreas: readonly AreaId[]): Effort[] {
   return efforts.filter(e => !movedAreas.includes(e.areaId));
+}
+
+/** 'yesterday', or 'on Wednesday': how to speak of one of the past seven days. */
+export function onDay(logDate: string, today: string): string {
+  if (logDate === previousDay(today)) return 'yesterday';
+  return `on ${WEEKDAYS[parseLogDate(logDate).getDay()]}`;
+}
+
+export interface OpenDay {
+  date: string;
+  /** The current efforts whose area did not move that day. */
+  efforts: Effort[];
+}
+
+/** The past week's days that are missing something, newest first. */
+export function openDays(
+  efforts: Effort[],
+  moved: readonly { logDate: string; areaId: AreaId }[],
+  today: string,
+): OpenDay[] {
+  const days: OpenDay[] = [];
+  for (let back = 1; back <= CATCH_UP_DAYS; back += 1) {
+    const date = daysBefore(today, back);
+    const missing = unmovedEfforts(efforts, moved.filter(m => m.logDate === date).map(m => m.areaId));
+    if (missing.length > 0) days.push({ date, efforts: missing });
+  }
+  return days;
 }

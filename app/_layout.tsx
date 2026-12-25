@@ -8,15 +8,42 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState, type ReactElement } from 'react';
+import * as SystemUI from 'expo-system-ui';
+import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { Appearance, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import { initDB } from '../src/db/client';
 import { runMigrations } from '../src/db/migrations';
+import { AppText } from '../src/components/AppText';
+import { Screen } from '../src/components/Screen';
+import { TextAction } from '../src/components/TextAction';
+import { useReminders } from '../src/reminders/useReminders';
+import { loadAll } from '../src/store/loadAll';
 import { useSettingsStore } from '../src/store/useSettingsStore';
-import { colors, fontFamilies } from '../src/theme/tokens';
+import { fontFamilies, screenPadding } from '../src/theme/tokens';
+import { useColors, useScheme } from '../src/theme/useTheme';
 
 SplashScreen.preventAutoHideAsync();
+
+/** Lives beside the screens, once everything it reads has loaded. */
+function Reminders(): null {
+  useReminders();
+  return null;
+}
+
+/** The thread could not be opened. Nothing is lost by trying again, so say so. */
+function Unopened({ onRetry }: { onRetry: () => void }): ReactElement {
+  return (
+    <Screen>
+      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: screenPadding, gap: 24 }}>
+        <AppText variant="title">Needle couldn't open your thread.</AppText>
+        <AppText variant="label">It is still on this phone. Trying again often helps.</AppText>
+        <TextAction label="Try again" onPress={onRetry} />
+      </View>
+    </Screen>
+  );
+}
 
 export default function RootLayout(): ReactElement | null {
   const [fontsLoaded, fontError] = useFonts({
@@ -29,26 +56,39 @@ export default function RootLayout(): ReactElement | null {
   // Native-stack transitions are Android view animations and may ignore the system "remove
   // animations" setting, so honour it here.
   const reduceMotion = useReducedMotion();
+  const colors = useColors();
+  const scheme = useScheme();
+  const themeChoice = useSettingsStore(s => s.settings.theme);
   const [dbReady, setDbReady] = useState(false);
   const [dbError, setDbError] = useState<Error | null>(null);
 
-  useEffect(() => {
+  const open = useCallback(() => {
+    setDbError(null);
     initDB()
       .then(async db => {
         await runMigrations(db);
         return db;
       })
-      // Settings decide where index sends you, so load them before the splash hides.
       .then(async db => {
         if (__DEV__ && process.env.EXPO_PUBLIC_SEED_THREAD === '1') {
           const { seedThread } = await import('../src/dev/seedThread');
           await seedThread(db);
         }
       })
-      .then(() => useSettingsStore.getState().load())
+      // Everything the first screen reads, so it is never drawn half-empty behind the splash.
+      .then(loadAll)
       .then(() => setDbReady(true))
       .catch(e => setDbError(e instanceof Error ? e : new Error(String(e))));
   }, []);
+  useEffect(open, [open]);
+
+  // The phone's own parts (keyboard, time picker, navigation buttons) follow the choice too.
+  useEffect(() => {
+    Appearance.setColorScheme(themeChoice === 'system' ? 'unspecified' : themeChoice);
+  }, [themeChoice]);
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(colors.linen).catch(() => {});
+  }, [colors.linen]);
 
   const ready = (fontsLoaded || fontError) && dbReady;
 
@@ -56,12 +96,12 @@ export default function RootLayout(): ReactElement | null {
     if (ready || dbError) SplashScreen.hideAsync();
   }, [ready, dbError]);
 
-  if (dbError) throw dbError;
+  if (dbError) return <Unopened onRetry={open} />;
   if (!ready) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.linen }}>
-      <StatusBar style="dark" />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.linen } }}>
         {/* Thread sits below Now: it rises from the bottom, and goes back down. */}
         <Stack.Screen name="thread" options={{ animation: reduceMotion ? 'none' : 'slide_from_bottom' }} />
@@ -70,9 +110,13 @@ export default function RootLayout(): ReactElement | null {
         {/* Changing an effort is the same kind of quiet step as opening a memory: one fade. */}
         <Stack.Screen name="effort/[areaId]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         {/* Adding a forgotten check-in is the same kind of quiet step: one fade. */}
-        <Stack.Screen name="yesterday" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
+        <Stack.Screen name="catch-up" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
+        <Stack.Screen name="look-back" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
+        <Stack.Screen name="settings" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="checkin/[effortId]" options={{ presentation: 'transparentModal', animation: 'fade' }} />
       </Stack>
+      {/* After the screens, so a tapped nudge finds them ready. */}
+      <Reminders />
     </GestureHandlerRootView>
   );
 }

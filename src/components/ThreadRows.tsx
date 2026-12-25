@@ -6,14 +6,15 @@ import type { Photo, ThreadEntry } from '../db/types';
 import { useThreadTextWidth } from '../hooks/useThreadTextWidth';
 import { extraCount, tiltFor } from '../logic/photos';
 import { entryText, type ChapterItem } from '../logic/thread';
-import { colors, lineHeights } from '../theme/tokens';
+import { lineHeights } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 import { THREAD_TEXT_X, THREAD_X } from '../theme/thread';
 import { AppText } from './AppText';
 import { AreaGlyph } from './AreaGlyph';
 import { Print } from './Print';
 import { PressableFade } from './PressableFade';
 import { TextAction } from './TextAction';
-import { THREAD_COLOR, ThreadFrame } from './ThreadSegment';
+import { ThreadFrame } from './ThreadSegment';
 
 const FADE_MS = 300;
 
@@ -34,6 +35,7 @@ interface ChapterRowProps {
 const TICK_OFFSET = lineHeights.display / 2;
 
 export function ChapterRow({ chapter, paddingTop, threadFromTick = false }: ChapterRowProps): ReactElement {
+  const colors = useColors();
   return (
     <FadeRow>
       <ThreadFrame seed={chapter.key} top={threadFromTick ? paddingTop + TICK_OFFSET : 0}>
@@ -47,20 +49,23 @@ export function ChapterRow({ chapter, paddingTop, threadFromTick = false }: Chap
               top: paddingTop + TICK_OFFSET - 1,
             }}
           >
-            <Path d="M1 1H21" stroke={THREAD_COLOR} strokeWidth={1.5} strokeLinecap="round" />
+            <Path d="M1 1H21" stroke={colors.thread} strokeWidth={1.5} strokeLinecap="round" />
           </Svg>
           <View
             style={{
               flexDirection: 'row',
               alignItems: 'baseline',
-              gap: 12,
+              // At large text sizes the date drops below the day, rather than cutting it short.
+              flexWrap: 'wrap',
+              columnGap: 12,
               paddingLeft: THREAD_TEXT_X,
+              paddingRight: 8,
             }}
           >
-            <AppText variant="display" style={{ flexShrink: 1 }} numberOfLines={1}>
+            <AppText variant="display">
               {chapter.title}
             </AppText>
-            <AppText variant="caption" style={{ flexShrink: 0 }} numberOfLines={1}>
+            <AppText variant="caption">
               {chapter.date}
             </AppText>
           </View>
@@ -170,6 +175,7 @@ const KNOT_CENTER = 16;
 
 /** Z4: today, and nothing has been tied yet. A hollow knot and a thread that fades out. */
 export function EmptyRow(): ReactElement {
+  const colors = useColors();
   return (
     <FadeRow>
       <ThreadFrame seed="empty" fadeOut>
@@ -212,13 +218,13 @@ export function StillOpenRow(): ReactElement {
   );
 }
 
-/** One quiet line between today and yesterday, when yesterday is missing an area. */
+/** One quiet line between today and the days before, when the past week is missing something. */
 export function ForgotRow({ onPress }: { onPress: () => void }): ReactElement {
   return (
     <FadeRow>
       <ThreadFrame seed="forgot">
         <View style={{ paddingTop: 18, paddingLeft: THREAD_TEXT_X }}>
-          <TextAction label="Forgot one? Add to yesterday" onPress={onPress} tone="quiet" />
+          <TextAction label="Forgot one? Add it" onPress={onPress} tone="quiet" />
         </View>
       </ThreadFrame>
     </FadeRow>

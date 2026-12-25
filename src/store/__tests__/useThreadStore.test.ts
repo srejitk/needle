@@ -28,18 +28,26 @@ function days(count: number, from = 19): string[] {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useThreadStore.setState({ entries: [], photosByCheckin: {}, oldestLoaded: null, reachedEnd: false, loaded: false });
+  useThreadStore.setState({ view: { areaId: null, month: null }, entries: [], photosByCheckin: {}, oldestLoaded: null, reachedEnd: false, loaded: false });
 });
 
 describe('useThreadStore', () => {
   it('loadFirst asks for tomorrow and a page of days plus today', async () => {
     mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
     await useThreadStore.getState().loadFirst();
-    expect(mockPage).toHaveBeenCalledWith({}, '2026-10-21', PAGE_DAYS + 1);
+    expect(mockPage).toHaveBeenCalledWith({}, '2026-10-21', PAGE_DAYS + 1, null);
     const state = useThreadStore.getState();
     expect(state.loaded).toBe(true);
     expect(state.reachedEnd).toBe(false);
     expect(state.oldestLoaded).toBe('2026-09-05');
+  });
+
+  it('setView starts from the end of the month, for one area, and keeps to it when paging', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1))).mockResolvedValueOnce([]);
+    await useThreadStore.getState().setView({ areaId: 'love', month: '2026-09' });
+    expect(mockPage).toHaveBeenLastCalledWith({}, '2026-10-01', PAGE_DAYS + 1, 'love');
+    await useThreadStore.getState().loadMore();
+    expect(mockPage).toHaveBeenLastCalledWith({}, '2026-09-05', PAGE_DAYS, 'love');
   });
 
   it('reaches the end when fewer days come back', async () => {
@@ -53,7 +61,7 @@ describe('useThreadStore', () => {
     await useThreadStore.getState().loadFirst();
     mockPage.mockResolvedValueOnce(entries(['2026-08-30', '2026-08-29']));
     await useThreadStore.getState().loadMore();
-    expect(mockPage).toHaveBeenLastCalledWith({}, '2026-09-05', PAGE_DAYS);
+    expect(mockPage).toHaveBeenLastCalledWith({}, '2026-09-05', PAGE_DAYS, null);
     const state = useThreadStore.getState();
     expect(state.entries).toHaveLength(PAGE_DAYS + 3);
     expect(state.oldestLoaded).toBe('2026-08-29');
@@ -84,7 +92,7 @@ describe('useThreadStore', () => {
     await useThreadStore.getState().loadFirst();
     mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS + 1)));
     await useThreadStore.getState().refresh();
-    expect(mockPage).toHaveBeenLastCalledWith({}, '2026-10-21', PAGE_DAYS + 1);
+    expect(mockPage).toHaveBeenLastCalledWith({}, '2026-10-21', PAGE_DAYS + 1, null);
   });
 
   it('drops a stale loadMore when a refresh lands first', async () => {

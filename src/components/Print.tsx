@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import type { ReactElement } from 'react';
 import { View } from 'react-native';
 import { photoUri } from '../photos/photoUri';
-import { colors } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 
 const PRINT_SHADOW =
   '0 0.5px 1px rgba(58,63,68,0.10), 0 2px 4px rgba(58,63,68,0.06), 0 6px 12px rgba(58,63,68,0.04)';
@@ -30,6 +30,7 @@ export function Print({
   tilt,
   accessibilityLabel,
 }: Props): ReactElement {
+  const colors = useColors();
   return (
     <View
       accessible={accessibilityLabel != null}

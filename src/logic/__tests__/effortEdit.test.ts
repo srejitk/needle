@@ -1,6 +1,6 @@
 import type { Effort } from '../../db/types';
-import { canSaveDraft, draftFromEffort, planSave, type EffortDraft } from '../effortEdit';
-import { resolveSizes } from '../onboarding';
+import { draftFromEffort, planSave, type EffortDraft } from '../effortEdit';
+import { isEffortReady, resolveSizes } from '../onboarding';
 
 const effort: Effort = {
   id: 'e1',
@@ -40,15 +40,15 @@ describe('draftFromEffort', () => {
   });
 });
 
-describe('canSaveDraft (onboarding rules)', () => {
+describe('isEffortReady', () => {
   it('needs an intent and a lowest day', () => {
-    expect(canSaveDraft('health', draftWith({}))).toBe(true);
-    expect(canSaveDraft('health', draftWith({ intent: '   ' }))).toBe(false);
-    expect(canSaveDraft('health', draftWith({ floor: ' \n ' }))).toBe(false);
+    expect(isEffortReady(draftWith({}))).toBe(true);
+    expect(isEffortReady(draftWith({ intent: '   ' }))).toBe(false);
+    expect(isEffortReady(draftWith({ floor: ' \n ' }))).toBe(false);
   });
 
   it('does not need the good or ordinary day', () => {
-    expect(canSaveDraft('health', draftWith({ good: '', ordinary: '' }))).toBe(true);
+    expect(isEffortReady(draftWith({ good: '', ordinary: '' }))).toBe(true);
   });
 });
 

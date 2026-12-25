@@ -54,12 +54,17 @@ export interface Photo {
   createdAt: string;
 }
 
+export type ThemeChoice = 'system' | 'light' | 'dark';
+
 export interface Settings {
-  /** 'HH:MM' */
-  workStart: string;
-  workEnd: string;
+  /** 'HH:MM'. Both null when the person has no set hours. An end before the start is a night shift. */
+  workStart: string | null;
+  workEnd: string | null;
+  theme: ThemeChoice;
   remindersOn: boolean;
   onboarded: boolean;
   /** 'YYYY-MM-DD' of the day the person chose to let be; null when never. */
   letBeDate: string | null;
+  /** First-run answers so far, as JSON, so closing the app part-way loses nothing. */
+  onboardingDraft: string | null;
 }

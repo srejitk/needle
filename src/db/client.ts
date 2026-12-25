@@ -12,6 +12,10 @@ export async function initDB(): Promise<SQLiteDatabase> {
     db = opened;
     return opened;
   })();
+  // A failed open must not be remembered, or trying again would only repeat it.
+  opening.catch(() => {
+    opening = null;
+  });
   return opening;
 }
 

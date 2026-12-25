@@ -4,11 +4,11 @@ import { AppText } from '../components/AppText';
 import { lineHeights, screenPadding, spacing } from '../theme/tokens';
 
 /**
- * One frame for every onboarding step, so the title sits at the same y on every screen and
- * Next never makes it jump: [top inset] [eyebrow slot] [gap] [title] [gap] [body].
- * The eyebrow slot keeps its height when empty, so steps without an area label align too.
+ * One frame for the first-run steps and the effort screen, so the title sits at the same y on
+ * every one: [eyebrow slot] [gap] [title] [gap] [body]. The eyebrow slot keeps its height when
+ * empty, so steps without an area label align too.
  */
-export const STEP_TOP = spacing.xxl;
+export const STEP_TOP = spacing.md;
 export const EYEBROW_HEIGHT = lineHeights.label;
 export const EYEBROW_GAP = spacing.lg;
 export const TITLE_BODY_GAP = spacing.xxxl;
@@ -20,29 +20,25 @@ interface Props {
   /** The AreaLabel on per-area steps. */
   eyebrow?: ReactNode;
   children?: ReactNode;
-  /** Let the body span the full width (it adds its own horizontal padding). */
-  bleed?: boolean;
 }
 
-export function StepFrame({ title, eyebrow, children, bleed = false }: Props): ReactElement {
+export function StepFrame({ title, eyebrow, children }: Props): ReactElement {
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ flexGrow: 1, paddingTop: STEP_TOP, paddingBottom: spacing.xl }}
+      contentContainerStyle={{
+        flexGrow: 1,
+        paddingTop: STEP_TOP,
+        paddingBottom: spacing.xl,
+        paddingHorizontal: screenPadding,
+      }}
     >
-      <View style={{ paddingHorizontal: screenPadding, gap: EYEBROW_GAP }}>
-        <View style={{ height: EYEBROW_HEIGHT, justifyContent: 'center' }}>{eyebrow}</View>
+      <View style={{ gap: EYEBROW_GAP }}>
+        <View style={{ minHeight: EYEBROW_HEIGHT, justifyContent: 'center' }}>{eyebrow}</View>
         <AppText variant="display">{title}</AppText>
       </View>
-      <View
-        style={{
-          paddingTop: TITLE_BODY_GAP,
-          paddingHorizontal: bleed ? 0 : screenPadding,
-        }}
-      >
-        {children}
-      </View>
+      <View style={{ paddingTop: TITLE_BODY_GAP }}>{children}</View>
     </ScrollView>
   );
 }

@@ -104,13 +104,28 @@ export async function getCheckinForEffortOn(
   return row ? rowToCheckin(row) : null;
 }
 
-/** The areas that moved on one date, whichever effort they moved through. */
-export async function getAreasMovedOn(db: SQLiteDatabase, logDate: string): Promise<AreaId[]> {
-  const rows = await db.getAllAsync<{ area_id: AreaId }>(
-    'SELECT DISTINCT e.area_id FROM checkins c JOIN efforts e ON e.id = c.effort_id WHERE c.log_date = ?',
-    [logDate],
+/** Which areas moved on which day, from `fromDate` on. */
+export async function getMovedSince(
+  db: SQLiteDatabase,
+  fromDate: string,
+): Promise<{ logDate: string; areaId: AreaId }[]> {
+  const rows = await db.getAllAsync<{ log_date: string; area_id: AreaId }>(
+    'SELECT DISTINCT c.log_date, e.area_id FROM checkins c JOIN efforts e ON e.id = c.effort_id WHERE c.log_date >= ?',
+    [fromDate],
   );
-  return rows.map(r => r.area_id);
+  return rows.map(r => ({ logDate: r.log_date, areaId: r.area_id }));
+}
+
+/** The months with something on them ('YYYY-MM'), newest first, for one area or all of them. */
+export async function getThreadMonths(db: SQLiteDatabase, areaId: AreaId | null): Promise<string[]> {
+  const rows = await db.getAllAsync<{ month: string }>(
+    `SELECT DISTINCT substr(c.log_date, 1, 7) AS month
+     FROM checkins c JOIN efforts e ON e.id = c.effort_id
+     ${areaId ? 'WHERE e.area_id = ?' : ''}
+     ORDER BY month DESC`,
+    areaId ? [areaId] : [],
+  );
+  return rows.map(r => r.month);
 }
 
 export async function getCheckinsForDate(db: SQLiteDatabase, logDate: string): Promise<Checkin[]> {
@@ -152,21 +167,24 @@ export async function getThreadEntry(db: SQLiteDatabase, id: string): Promise<Th
 
 /**
  * Check-ins for the `limitDays` most recent days that have any, strictly before
- * `beforeDate`, newest first. Pass tomorrow's date to include today.
+ * `beforeDate`, newest first. Pass tomorrow's date to include today, and an area to see only its days.
  */
 export async function getThreadPage(
   db: SQLiteDatabase,
   beforeDate: string,
   limitDays: number,
+  areaId: AreaId | null = null,
 ): Promise<ThreadEntry[]> {
   const rows = await db.getAllAsync<ThreadEntryRow>(
     `${THREAD_SELECT}
      WHERE c.log_date IN (
-       SELECT DISTINCT log_date FROM checkins WHERE log_date < ?
-       ORDER BY log_date DESC LIMIT ?
-     )
+       SELECT DISTINCT d.log_date FROM checkins d
+       ${areaId ? 'JOIN efforts f ON f.id = d.effort_id' : ''}
+       WHERE d.log_date < ? ${areaId ? 'AND f.area_id = ?' : ''}
+       ORDER BY d.log_date DESC LIMIT ?
+     ) ${areaId ? 'AND e.area_id = ?' : ''}
      ORDER BY c.log_date DESC, c.created_at DESC`,
-    [beforeDate, limitDays],
+    areaId ? [beforeDate, areaId, limitDays, areaId] : [beforeDate, limitDays],
   );
   return rows.map(rowToThreadEntry);
 }

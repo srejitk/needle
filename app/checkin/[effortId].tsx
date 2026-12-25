@@ -15,6 +15,8 @@ import { Print } from '../../src/components/Print';
 import { Screen } from '../../src/components/Screen';
 import { SoftButton } from '../../src/components/SoftButton';
 import { TextAction } from '../../src/components/TextAction';
+import { TopBar } from '../../src/components/TopBar';
+import { TroubleLine } from '../../src/components/TroubleLine';
 import { getDB } from '../../src/db/client';
 import { getCheckinForEffortOn } from '../../src/db/queries/checkins';
 import { getEffortById } from '../../src/db/queries/efforts';
@@ -23,24 +25,29 @@ import type { Checkin, Effort, Photo, Size } from '../../src/db/types';
 import { useClock } from '../../src/hooks/useClock';
 import { nowState, sentenceFor, sortEffortsByArea } from '../../src/logic/now';
 import { canCheckInOn, dayLabel, pastDayCopy } from '../../src/logic/pastDays';
-import { extraCount, tiltFor } from '../../src/logic/photos';
+import { MAX_PHOTOS, tiltFor } from '../../src/logic/photos';
 import { SIZE_ORDER, sizeLabel, sizeText } from '../../src/logic/sizes';
-import { useKeyboardHeight } from '../../src/onboarding/useKeyboardHeight';
+import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
 import { photoUri } from '../../src/photos/photoUri';
 import { pickPhotos } from '../../src/photos/pickPhotos';
-import type { PickedImage } from '../../src/photos/storePhotos';
 import { useAreaStore } from '../../src/store/useAreaStore';
-import { useCheckinStore } from '../../src/store/useCheckinStore';
+import { useCheckinStore, type PhotoChoice } from '../../src/store/useCheckinStore';
+import { checkinDraftKey, useDraftStore } from '../../src/store/useDraftStore';
 import { useEffortStore } from '../../src/store/useEffortStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
-import { colors, screenPadding } from '../../src/theme/tokens';
+import { screenPadding } from '../../src/theme/tokens';
+import { useColors } from '../../src/theme/useTheme';
 
 const ACK_FADE_MS = 400;
 const ACK_HOLD_MS = 1800;
+/** With their own words or photo on it, there is more to take in. */
+const ACK_HOLD_LONG_MS = 3500;
+/** Long enough for a screen reader to finish the sentence. */
+const ACK_HOLD_SPOKEN_MS = 7000;
 const REMOVE_GRACE_MS = 5000;
 const NOTE_MAX = 140;
-const DEFAULT_SIZE: Size = 'small';
-const PHOTO_HEIGHT = 200;
+const THUMB_HEIGHT = 96;
+const THUMB_GAP = 12;
 const PHOTO_FADE_MS = 300;
 const ACK_PRINT = { width: 96, height: 70, border: 5 } as const;
 
@@ -49,44 +56,63 @@ function parseSize(value: string | string[] | undefined): Size | null {
   return v === 'full' || v === 'small' || v === 'smallest' ? v : null;
 }
 
-interface PhotoSlotProps {
-  uris: string[];
-  busy: boolean;
-  onChoose: () => void;
-  onRemove: () => void;
+/** The size the sentence names: today's always leads with the lowest day, a past day's list with the ordinary one. */
+function defaultSize(isPast: boolean): Size {
+  return isPast ? 'small' : 'smallest';
 }
 
-/** The check-in photo: a preview with Change and Remove, or a quiet "Add a photo". */
-function PhotoSlot({ uris, busy, onChoose, onRemove }: PhotoSlotProps): ReactElement {
-  if (uris.length === 0) {
-    return (
-      <View style={{ paddingTop: 30, alignSelf: 'flex-start' }}>
-        <TextAction label="Add a photo" onPress={onChoose} disabled={busy} tone="quiet" />
-      </View>
-    );
-  }
-  const extra = extraCount(uris.length);
-  const many = uris.length > 1;
+function uriOf(choice: PhotoChoice): string {
+  return 'fileName' in choice ? photoUri(choice.thumbName) : choice.uri;
+}
+
+interface PhotoSlotProps {
+  photos: PhotoChoice[];
+  busy: boolean;
+  onAdd: () => void;
+  onRemove: (index: number) => void;
+}
+
+/** The check-in's photos, each with its own Remove, and a quiet way to add more while there is room. */
+function PhotoSlot({ photos, busy, onAdd, onRemove }: PhotoSlotProps): ReactElement {
+  const colors = useColors();
   return (
-    <Animated.View entering={FadeIn.duration(PHOTO_FADE_MS)} style={{ paddingTop: 32, gap: 10 }}>
-      <Image
-        source={{ uri: uris[0] }}
-        style={{ height: PHOTO_HEIGHT, borderRadius: 6, backgroundColor: colors.hairline }}
-        contentFit="cover"
-        transition={PHOTO_FADE_MS}
-        accessibilityLabel={many ? 'Your photos' : 'Your photo'}
-      />
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <TextAction label="Change" accessibilityLabel={many ? 'Change photos' : 'Change photo'} onPress={onChoose} disabled={busy} tone="quiet" />
-          <AppText variant="label">·</AppText>
-          <TextAction label="Remove" accessibilityLabel={many ? 'Remove photos' : 'Remove photo'} onPress={onRemove} disabled={busy} tone="quiet" />
-        </View>
-        {extra > 0 ? (
-          <AppText variant="caption">{`+${extra}`}</AppText>
-        ) : null}
-      </View>
-    </Animated.View>
+    <View style={{ paddingTop: 30, gap: 22 }}>
+      {photos.length > 0 ? (
+        <Animated.View entering={FadeIn.duration(PHOTO_FADE_MS)} style={{ flexDirection: 'row', gap: THUMB_GAP }}>
+          {Array.from({ length: MAX_PHOTOS }, (_, i) => {
+            const photo = photos[i];
+            if (!photo) return <View key={`room-${i}`} style={{ flex: 1 }} />;
+            const uri = uriOf(photo);
+            return (
+              <View key={uri} style={{ flex: 1, gap: 10 }}>
+                <Image
+                  source={{ uri }}
+                  style={{ height: THUMB_HEIGHT, borderRadius: 6, backgroundColor: colors.hairline }}
+                  contentFit="cover"
+                  transition={PHOTO_FADE_MS}
+                  accessibilityLabel={`Photo ${i + 1} of ${photos.length}`}
+                />
+                <TextAction
+                  label="Remove"
+                  accessibilityLabel={`Remove photo ${i + 1}`}
+                  onPress={() => onRemove(i)}
+                  disabled={busy}
+                  tone="quiet"
+                />
+              </View>
+            );
+          })}
+        </Animated.View>
+      ) : null}
+      {photos.length < MAX_PHOTOS ? (
+        <TextAction
+          label={photos.length === 0 ? 'Add photos, up to three' : 'Add another photo'}
+          onPress={onAdd}
+          disabled={busy}
+          tone="quiet"
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -170,16 +196,27 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
   const cancelRemoval = useCheckinStore(s => s.cancelRemoval);
   const commitRemoval = useCheckinStore(s => s.commitRemoval);
   const letBeDate = useSettingsStore(s => s.settings.letBeDate);
+  const keepDraft = useDraftStore(s => s.setCheckin);
+  const colors = useColors();
 
   const effort = past ? past.effort : efforts.find(e => e.id === params.effortId);
   const area = areas.find(a => a.id === effort?.areaId);
   const existing = past ? (past.existing ?? undefined) : todayCheckins.find(c => c.effortId === params.effortId);
   const copy = past && area ? pastDayCopy(past.date, clock.today, area.name) : null;
 
-  const [size, setSize] = useState<Size>(existing?.size ?? parseSize(params.size) ?? DEFAULT_SIZE);
-  const [note, setNote] = useState(existing?.note ?? '');
+  // Fixed for the visit: a check-in left open past the end of the day still belongs to its day.
+  const [logDate] = useState(past?.date ?? clock.today);
+  const draftKey = checkinDraftKey(params.effortId, logDate);
+  const [draft] = useState(() => (params.commit === '1' ? null : (useDraftStore.getState().checkins[draftKey] ?? null)));
+  const [base] = useState(() => ({
+    size: existing?.size ?? parseSize(params.size) ?? defaultSize(past !== undefined),
+    note: existing?.note ?? '',
+  }));
+  const [size, setSize] = useState<Size>(draft?.size ?? base.size);
+  const [note, setNote] = useState(draft?.note ?? base.note);
   // null leaves the photos of an existing check-in as they are; a list (even an empty one) replaces them.
-  const [pickedPhotos, setPickedPhotos] = useState<PickedImage[] | null>(null);
+  const [pickedPhotos, setPickedPhotos] = useState<PhotoChoice[] | null>(draft?.photos ?? null);
+  const [trouble, setTrouble] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ note: string | null; printFile: string | null; printId: string | null } | null>(
     null,
   );
@@ -195,6 +232,8 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
   const [sentence] = useState<string | null>(() => {
     if (!effort) return null;
     if (past) return dayLabel(past.date, clock.today);
+    // Already done: the sentence asking for it has nothing left to ask.
+    if (existing && area) return `${area.name} moved today.`;
     const state = nowState({
       efforts: sortEffortsByArea(efforts, areas.map(a => a.id)),
       todaysCheckins: todayCheckins,
@@ -206,9 +245,17 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
     });
     return sentenceFor(state, effort);
   });
+  const ackText = copy ? copy.moved : `${area?.name ?? ''} moved today.`;
   const leaving = useRef(false);
   const existingPhotos = existing ? (past ? past.photos : (todayPhotos[existing.id] ?? [])) : [];
-  const shownUris = pickedPhotos ? pickedPhotos.map(p => p.uri) : existingPhotos.map(p => photoUri(p.fileName));
+  const shownPhotos: PhotoChoice[] = pickedPhotos ?? existingPhotos;
+
+  // Leaving without keeping it holds on to what was typed; keeping or removing it lets go.
+  const settled = saved !== null || removed || committing;
+  useEffect(() => {
+    const changed = size !== base.size || note !== base.note || pickedPhotos !== null;
+    keepDraft(draftKey, changed && !settled ? { size, note, photos: pickedPhotos } : null);
+  }, [size, note, pickedPhotos, settled, base, draftKey, keepDraft]);
 
   const close = useCallback(() => {
     if (leaving.current) return;
@@ -237,34 +284,50 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
 
   useEffect(() => {
     if (!saved) return;
-    const id = setTimeout(close, ACK_HOLD_MS);
-    return () => clearTimeout(id);
-  }, [saved, close]);
+    let id = setTimeout(close, saved.note || saved.printFile ? ACK_HOLD_LONG_MS : ACK_HOLD_MS);
+    let gone = false;
+    AccessibilityInfo.announceForAccessibility(ackText);
+    AccessibilityInfo.isScreenReaderEnabled()
+      .then(on => {
+        if (!on || gone) return;
+        clearTimeout(id);
+        id = setTimeout(close, ACK_HOLD_SPOKEN_MS);
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      clearTimeout(id);
+    };
+  }, [saved, close, ackText]);
 
   const choosePhotos = useCallback(async () => {
     if (busy) return;
+    setTrouble(null);
     try {
-      const picked = await pickPhotos();
-      if (picked && picked.length > 0) setPickedPhotos(picked);
+      const picked = await pickPhotos(MAX_PHOTOS - shownPhotos.length);
+      if (picked && picked.length > 0) setPickedPhotos([...shownPhotos, ...picked]);
     } catch (e) {
       console.warn('Could not open the photo picker', e);
+      setTrouble("Your photos didn't open. Try again.");
     }
-  }, [busy]);
+  }, [busy, shownPhotos]);
 
   const keep = useCallback(async () => {
     if (!effort || busy) return;
     setBusy(true);
+    setTrouble(null);
     try {
       const trimmed = note.trim();
-      const result = await checkIn(effort.id, size, trimmed || null, pickedPhotos, past?.date);
+      const result = await checkIn(effort.id, size, trimmed || null, pickedPhotos, logDate);
       Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
       const first = result.photos[0];
       setSaved({ note: trimmed || null, printFile: first?.thumbName ?? null, printId: first?.id ?? null });
     } catch (e) {
       console.warn('Could not save check-in', e);
+      setTrouble("That didn't save. Try again.");
       setBusy(false);
     }
-  }, [effort, busy, note, size, pickedPhotos, checkIn, past]);
+  }, [effort, busy, note, size, pickedPhotos, checkIn, logDate]);
 
   // Done it: one save on mount. The ref keeps a re-run of the effect from saving twice.
   useEffect(() => {
@@ -278,6 +341,7 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
       })
       .catch(e => {
         console.warn('Could not save check-in', e);
+        setTrouble("That didn't save. Try again.");
         setSize('smallest');
         setCommitting(false);
       });
@@ -323,23 +387,23 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
 
   return (
     <Screen>
+      <TopBar label="Close" onPress={close} disabled={busy && !saved}>
+        {past ? null : (
+          <TextAction
+            label="Edit effort"
+            onPress={change}
+            disabled={busy || committing || saved !== null || removed}
+            tone="quiet"
+          />
+        )}
+      </TopBar>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ flexGrow: 1, paddingHorizontal: screenPadding }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ paddingTop: 48, gap: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <AreaLabel area={area.id} name={area.name} />
-            {past ? null : (
-              <TextAction
-                label="Change it"
-                onPress={change}
-                disabled={busy || committing || saved !== null || removed}
-                tone="quiet"
-              />
-            )}
-          </View>
+        <View style={{ paddingTop: 16, gap: 16 }}>
+          <AreaLabel area={area.id} name={area.name} />
           <AppText variant="title">{sentence}</AppText>
         </View>
 
@@ -351,7 +415,7 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
                   key={s}
                   label={sizeLabel(s)}
                   selected={size === s}
-                  dotColor={area.color}
+                  dotColor={colors[area.id]}
                   onPress={() => setSize(s)}
                 >
                   {sizeText(effort, s)}
@@ -359,23 +423,26 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
               ))}
             </View>
             <PhotoSlot
-              uris={shownUris}
+              photos={shownPhotos}
               busy={busy}
-              onChoose={choosePhotos}
-              onRemove={() => setPickedPhotos([])}
+              onAdd={choosePhotos}
+              onRemove={index => setPickedPhotos(shownPhotos.filter((_, i) => i !== index))}
             />
-            <View style={{ paddingTop: shownUris.length > 0 ? 26 : 30, gap: 10 }}>
+            <View style={{ paddingTop: 30, gap: 10 }}>
               <LineInput
                 size="note"
                 value={note}
                 onChangeText={setNote}
                 placeholder="One line, if you like"
-                accent={area.color}
+                accent={colors[area.id]}
                 maxLength={NOTE_MAX}
                 returnKeyType="done"
                 dismissOnSubmit
               />
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <TroubleLine>{trouble}</TroubleLine>
+              <View
+                style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}
+              >
                 {existing ? (
                   <TextAction label={copy ? copy.remove : 'Remove from today'} onPress={remove} disabled={busy} tone="quiet" />
                 ) : (
@@ -392,8 +459,8 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
             entering={FadeIn.duration(ACK_FADE_MS)}
             style={{ marginTop: 'auto', paddingBottom: insets.bottom + 52, gap: 14 }}
           >
-            <GraceLine color={area.color} durationMs={REMOVE_GRACE_MS} startedAt={removedAt} />
-            <AppText variant="lead" style={{ color: colors.quiet }}>
+            <GraceLine color={colors[area.id]} durationMs={REMOVE_GRACE_MS} startedAt={removedAt} />
+            <AppText variant="lead" ink="quiet">
               {copy ? copy.taken : 'Taken off today.'}
             </AppText>
             {reduceMotion ? <AppText variant="caption">Gone in a few seconds.</AppText> : null}
@@ -409,7 +476,7 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
             <View style={{ height: 1, backgroundColor: colors.hairline, marginBottom: 14 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <AreaGlyph area={area.id} size={14} />
-              <AppText variant="lead">{copy ? copy.moved : `${area.name} moved today.`}</AppText>
+              <AppText variant="lead">{ackText}</AppText>
             </View>
             {saved.note ? (
               <AppText variant="smallItalic" style={{ paddingLeft: 24 }}>
@@ -435,6 +502,7 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
       {saved ? (
         <Pressable
           onPress={close}
+          accessibilityRole="button"
           accessibilityLabel="Close"
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         />

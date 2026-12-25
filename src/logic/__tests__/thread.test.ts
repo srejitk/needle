@@ -1,10 +1,13 @@
 import type { Size, ThreadEntry } from '../../db/types';
 import {
   buildChapters,
+  buildViewChapters,
   entryText,
   formatDateRange,
   formatMemoryMeta,
   formatShortDate,
+  monthEnd,
+  monthLabel,
   type ThreadItem,
 } from '../thread';
 import { sizeLabel } from '../sizes';
@@ -187,6 +190,48 @@ describe('date formatting', () => {
     const local = new Date(2026, 9, 18, 7, 30).toISOString();
     const e = entry('a', '2026-10-18', { createdAt: local, size: 'full' });
     expect(formatMemoryMeta(e, TODAY)).toBe('Sunday, 18 October · 07:30 · Good day');
+    expect(formatMemoryMeta(e, TODAY, false)).toBe('Sunday, 18 October · 7:30 am · Good day');
     expect(formatMemoryMeta({ ...e, logDate: '2025-10-18' }, TODAY)).toContain('2025');
+  });
+});
+
+describe('a check-in added on a later day', () => {
+  it('has no time, because it would be the time of typing', () => {
+    const typed = new Date(2026, 9, 19, 21, 30).toISOString();
+    expect(formatMemoryMeta(entry('a', '2026-10-18', { createdAt: typed }), TODAY)).toBe(
+      'Sunday, 18 October · Ordinary day',
+    );
+  });
+
+  it('keeps the time of one made after midnight, before the day ended', () => {
+    const late = new Date(2026, 9, 19, 0, 30).toISOString();
+    expect(formatMemoryMeta(entry('a', '2026-10-18', { createdAt: late }), TODAY)).toContain('00:30');
+  });
+});
+
+describe('today, let be', () => {
+  it('reads as a quiet day, not as still open', () => {
+    const items = buildChapters([entry('a', '2026-10-19')], TODAY, '2026-10-19', true, true);
+    expect(items[0]).toMatchObject({ kind: 'chapter', title: 'Today', quiet: 'one' });
+    expect(items.some(i => i.kind === 'stillOpen')).toBe(false);
+  });
+
+  it('changes nothing once something moved', () => {
+    const items = buildChapters([entry('a', TODAY)], TODAY, TODAY, true, true);
+    expect(items[0]).not.toHaveProperty('quiet');
+  });
+});
+
+describe('a narrower view', () => {
+  it('shows only days with something on them, and says nothing of today', () => {
+    const items = buildViewChapters([entry('b', '2026-10-15'), entry('a', '2026-10-01')], TODAY);
+    expect(keys(items)).toEqual(['day:2026-10-15', 'entry:b', 'day:2026-10-01', 'entry:a']);
+  });
+
+  it('names months and finds where they end', () => {
+    expect(monthEnd('2026-09')).toBe('2026-10-01');
+    expect(monthEnd('2026-12')).toBe('2027-01-01');
+    expect(monthLabel('2026-09', TODAY)).toBe('September');
+    expect(monthLabel('2025-09', TODAY)).toBe('September 2025');
   });
 });

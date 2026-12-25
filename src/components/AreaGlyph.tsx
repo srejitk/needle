@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { AreaId } from '../db/types';
-import { colors } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 
 export type GlyphVariant = 'filled' | 'outline' | 'active' | 'faint';
 
@@ -15,6 +15,7 @@ const LEAF = 'M3 15 C2.5 8 7 3 15 3 C15 11 11 15.5 3 15Z';
 
 // Shapes are drawn on the 18x18 grid used in the Paper designs.
 export function AreaGlyph({ area, size = 12, variant = 'filled' }: Props): ReactElement {
+  const colors = useColors();
   const color = colors[area];
   const filled = variant === 'filled';
   const paint = filled

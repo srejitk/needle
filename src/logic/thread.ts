@@ -1,5 +1,5 @@
-import type { ThreadEntry } from '../db/types';
-import { MONTHS, WEEKDAYS, formatDayLabel, pad, parseLogDate, previousDay } from './dates';
+import type { AreaId, ThreadEntry } from '../db/types';
+import { MONTHS, WEEKDAYS, formatDayLabel, formatTime, pad, parseLogDate, previousDay, todayString } from './dates';
 import { sizeLabel, sizeText } from './sizes';
 
 export type QuietKind = 'one' | 'many';
@@ -63,12 +63,19 @@ export function entryText(entry: ThreadEntry): string {
   return entry.note?.trim() || sizeText(entry, entry.size);
 }
 
-/** 'Sunday, 18 October · 07:30 · Good day' (local time; the year is added when it is not the current one). */
-export function formatMemoryMeta(entry: ThreadEntry, today: string): string {
+/**
+ * 'Sunday, 18 October · 07:30 · Good day' (local time; the year is added when it is not the
+ * current one). A check-in added on a later day has no time: it would be the time of typing.
+ */
+export function formatMemoryMeta(entry: ThreadEntry, today: string, is24Hour = true): string {
   const day = formatDayLabel(parseLogDate(entry.logDate));
   const year = yearOf(entry.logDate) === yearOf(today) ? '' : ` ${yearOf(entry.logDate)}`;
   const at = new Date(entry.createdAt);
-  return `${day}${year} · ${pad(at.getHours())}:${pad(at.getMinutes())} · ${sizeLabel(entry.size)}`;
+  const time =
+    todayString(at) === entry.logDate
+      ? ` · ${formatTime(`${pad(at.getHours())}:${pad(at.getMinutes())}`, is24Hour)}`
+      : '';
+  return `${day}${year}${time} · ${sizeLabel(entry.size)}`;
 }
 
 /** The oldest log date among the entries, or null when there are none. */
@@ -89,6 +96,45 @@ function groupByDate(entries: ThreadEntry[]): Map<string, ThreadEntry[]> {
   return byDate;
 }
 
+/** A narrower look at the thread: one area, one month to start from, or both. */
+export interface ThreadView {
+  areaId: AreaId | null;
+  /** 'YYYY-MM': the thread starts at the end of this month. */
+  month: string | null;
+}
+
+export const WHOLE_THREAD: ThreadView = { areaId: null, month: null };
+
+/** The first day of the month after 'YYYY-MM', as 'YYYY-MM-DD'. */
+export function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`;
+}
+
+/** 'October', with the year when it is not the current one. */
+export function monthLabel(month: string, today: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return y === yearOf(today) ? MONTHS[m - 1] : `${MONTHS[m - 1]} ${y}`;
+}
+
+/**
+ * The chapters of a narrower view: only days with something on them. A gap in one area is not a
+ * quiet day, so none are drawn, and nothing is said about today.
+ */
+export function buildViewChapters(entries: ThreadEntry[], today: string): ThreadItem[] {
+  const items: ThreadItem[] = [];
+  for (const [logDate, dayEntries] of groupByDate(entries)) {
+    items.push({
+      kind: 'chapter',
+      key: `day:${logDate}`,
+      title: dayTitle(logDate, today),
+      date: formatShortDate(logDate, today),
+    });
+    for (const entry of dayEntries) items.push({ kind: 'entry', key: `entry:${entry.id}`, entry });
+  }
+  return items;
+}
+
 /**
  * Turns loaded check-ins into the flat list the Thread draws, newest day first.
  * Days between today and the oldest loaded day with nothing on them become quiet
@@ -100,6 +146,7 @@ export function buildChapters(
   today: string,
   oldestLoadedDate: string | null,
   hasHistory: boolean,
+  letBe = false,
 ): ThreadItem[] {
   const byDate = groupByDate(entries);
   const items: ThreadItem[] = [];
@@ -124,8 +171,10 @@ export function buildChapters(
       key: `day:${today}`,
       title: 'Today',
       date: formatShortDate(today, today),
+      // "Let it be" was their word on today, so it reads like any other quiet day.
+      ...(hasHistory && letBe ? { quiet: 'one' as const } : {}),
     });
-    items.push(hasHistory ? { kind: 'stillOpen', key: 'still-open' } : { kind: 'empty', key: 'empty' });
+    if (!hasHistory || !letBe) items.push(hasHistory ? { kind: 'stillOpen', key: 'still-open' } : { kind: 'empty', key: 'empty' });
   }
 
   // Quiet run, newest day first: [first (newest) ... last (oldest)].

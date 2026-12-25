@@ -178,6 +178,11 @@ describe('nowState', () => {
       });
     });
 
+    it('does not call a day quiet when something moved', () => {
+      const state = nowState(input({ letBeDate: TODAY, nowMinutes: at(22), todaysCheckins: moved(healthR) }));
+      expect(state).toMatchObject({ kind: 'letBe', headline: "That's enough for today." });
+    });
+
     it('ignores an old letBeDate', () => {
       expect(nowState(input({ letBeDate: '2026-10-19', nowMinutes: at(22) })).kind).toBe('late');
       expect(nowState(input({ letBeDate: '2026-10-19' })).kind).toBe('now');
@@ -200,9 +205,15 @@ describe('nowState', () => {
       expect(nowState(input({ nowMinutes: at(21) })).kind).toBe('late');
     });
 
-    it('is not late once anything has moved', () => {
+    it('is also offered when something moved and something is still open', () => {
       const state = nowState(input({ nowMinutes: at(22), todaysCheckins: moved(healthR) }));
-      expect(state.kind).toBe('now');
+      expect(state).toMatchObject({ kind: 'late', movedToday: true });
+      expect(state.kind === 'late' && state.effort.id).toBe('work');
+    });
+
+    it('is still late after midnight, until the day ends at three', () => {
+      expect(nowState(input({ nowMinutes: at(0, 30) })).kind).toBe('late');
+      expect(nowState(input({ nowMinutes: at(3) })).kind).toBe('now');
     });
 
     it('uses the first-day footer when there is no history', () => {
@@ -347,13 +358,13 @@ describe('areaMarks', () => {
       money: 'idle',
     });
   });
-  it('no active effort leaves the rest idle', () => {
+  it('no active effort leaves the rest idle, and areas without an effort unset', () => {
     expect(areaMarks(four, moved(...four), null)).toEqual({
       health: 'done',
       work: 'done',
       love: 'done',
       money: 'done',
     });
-    expect(areaMarks([healthR], [], null)).toEqual({ health: 'idle', work: 'idle', love: 'idle', money: 'idle' });
+    expect(areaMarks([healthR], [], null)).toEqual({ health: 'idle', work: 'unset', love: 'unset', money: 'unset' });
   });
 });

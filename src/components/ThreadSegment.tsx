@@ -3,6 +3,7 @@ import { PixelRatio, View, useWindowDimensions, type StyleProp, type ViewStyle }
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { buildThreadPath } from '../logic/threadPath';
 import { THREAD_X } from '../theme/thread';
+import { useColors } from '../theme/useTheme';
 
 interface Props {
   /** Seeds the sway, so a row always draws the same wave. */
@@ -16,11 +17,6 @@ interface Props {
 }
 
 const SWAY = 4;
-// Opaque on purpose: stone at 35% over linen. Row segments overlap by a pixel at the
-// joins, and translucent strokes would show darker where they overlap.
-export const THREAD_COLOR = '#B3B3B1';
-const THREAD_MID_COLOR = '#CFCDCA';
-const THREAD_END_COLOR = '#F4F1EC';
 
 /** A small deterministic hash of the seed to a sway between -SWAY and SWAY. */
 export function swayFor(seed: string): number {
@@ -41,6 +37,7 @@ interface SegmentProps extends Props {
  * vertical tangent, so neighbouring rows join into one continuous thread.
  */
 function ThreadSegment({ seed, fadeOut = false, top = 0, knotY, height }: SegmentProps): ReactElement {
+  const colors = useColors();
   const { width } = useWindowDimensions();
   const x = THREAD_X;
   const h = Math.max(PixelRatio.roundToNearestPixel(height) - top, 1);
@@ -59,16 +56,16 @@ function ThreadSegment({ seed, fadeOut = false, top = 0, knotY, height }: Segmen
       {fadeOut ? (
         <Defs>
           <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={THREAD_COLOR} />
-            <Stop offset="0.45" stopColor={THREAD_MID_COLOR} />
-            <Stop offset="1" stopColor={THREAD_END_COLOR} />
+            <Stop offset="0" stopColor={colors.thread} />
+            <Stop offset="0.45" stopColor={colors.threadMid} />
+            <Stop offset="1" stopColor={colors.linen} />
           </LinearGradient>
         </Defs>
       ) : null}
       <Path
         d={d}
         fill="none"
-        stroke={fadeOut ? `url(#${gradientId})` : THREAD_COLOR}
+        stroke={fadeOut ? `url(#${gradientId})` : colors.thread}
         strokeWidth={1.5}
         strokeLinecap="butt"
       />

@@ -1,7 +1,27 @@
 import type { TextStyle } from 'react-native';
 
-// Contrast ratios are WCAG 2 against linen (#F4F1EC). Text must be at least 4.5:1.
-export const colors = {
+export interface Palette {
+  linen: string;
+  stone: string;
+  quiet: string;
+  fog: string;
+  hairline: string;
+  rule: string;
+  print: string;
+  pillBorder: string;
+  pillBorderDisabled: string;
+  knotStroke: string;
+  thread: string;
+  threadMid: string;
+  work: string;
+  love: string;
+  health: string;
+  money: string;
+}
+
+// Contrast ratios are WCAG 2 against the palette's own linen. Text must be at least 4.5:1, and
+// the parts of a control you need to see (area glyphs, the pill's outline) at least 3:1.
+const light: Palette = {
   linen: '#F4F1EC',
   // Body ink, 9.44:1.
   stone: '#3A3F44',
@@ -14,19 +34,43 @@ export const colors = {
   hairline: '#E2DDD5',
   rule: '#D4CEC4',
   print: '#FAF8F4',
-  pillBorder: '#CFC9BF',
+  pillBorder: '#8C877F',
   pillBorderDisabled: '#E2DDD5',
   // The empty-thread knot outline (stone at 55%).
   knotStroke: 'rgba(58, 63, 68, 0.55)',
-  // Work-hours band and the rule under its times. stone on the tint is 8.16:1; quiet is
-  // 4.07:1, so quiet is used there only for the decorative dash.
-  workTint: '#DEE2E5',
-  workRule: '#A9B3BD',
+  // Opaque on purpose: stone at 35% over linen. Row segments overlap by a pixel at the
+  // joins, and translucent strokes would show darker where they overlap.
+  thread: '#B3B3B1',
+  threadMid: '#CFCDCA',
   work: '#6E8196',
-  love: '#C08A86',
-  health: '#86A08A',
-  money: '#C2A36B',
-} as const;
+  love: '#B0736E',
+  health: '#6C8A71',
+  money: '#A07E45',
+};
+
+/** The same room with the lamp off: warm greys, never pure black or white. */
+const dark: Palette = {
+  linen: '#1B1D1F',
+  stone: '#E4DFD6',
+  quiet: '#A5A7A6',
+  fog: '#6F7375',
+  hairline: '#33373A',
+  rule: '#45494C',
+  print: '#DAD5CB',
+  pillBorder: '#74787A',
+  pillBorderDisabled: '#33373A',
+  knotStroke: 'rgba(228, 223, 214, 0.55)',
+  thread: '#5E6264',
+  threadMid: '#3D4143',
+  work: '#8FA3B8',
+  love: '#D09C97',
+  health: '#94B099',
+  money: '#CFB27C',
+};
+
+export type Scheme = 'light' | 'dark';
+
+export const palettes: Record<Scheme, Palette> = { light, dark };
 
 // Static font instances; names match the keys passed to useFonts in app/_layout.tsx.
 export const fontFamilies = {
@@ -50,23 +94,36 @@ export type TextVariant =
 
 /**
  * The one type scale. Screens pass only layout props (padding, flex, state colour) to
- * AppText; sizes, line heights and tracking come from here.
+ * AppText; sizes, line heights and tracking come from here, and the colour from `variantInk`.
  */
 export const typeScale: Record<TextVariant, TextStyle> = {
   // Big times.
-  figure: { fontFamily: fontFamilies.display, fontSize: 44, lineHeight: 56, letterSpacing: -0.44, color: colors.stone },
+  figure: { fontFamily: fontFamilies.display, fontSize: 44, lineHeight: 56, letterSpacing: -0.44 },
   // Screen headlines.
-  display: { fontFamily: fontFamilies.display, fontSize: 34, lineHeight: 44, letterSpacing: -0.34, color: colors.stone },
+  display: { fontFamily: fontFamilies.display, fontSize: 34, lineHeight: 44, letterSpacing: -0.34 },
   // The sentences a person reads and writes.
-  title: { fontFamily: fontFamilies.display, fontSize: 28, lineHeight: 38, letterSpacing: -0.28, color: colors.stone },
-  lead: { fontFamily: fontFamilies.display, fontSize: 22, lineHeight: 30, color: colors.stone },
-  body: { fontFamily: fontFamilies.display, fontSize: 19, lineHeight: 27, color: colors.stone },
+  title: { fontFamily: fontFamilies.display, fontSize: 28, lineHeight: 38, letterSpacing: -0.28 },
+  lead: { fontFamily: fontFamilies.display, fontSize: 22, lineHeight: 30 },
+  body: { fontFamily: fontFamilies.display, fontSize: 19, lineHeight: 27 },
   // Hints and quiet notes.
-  small: { fontFamily: fontFamilies.displayRegular, fontSize: 16, lineHeight: 24, color: colors.quiet },
-  smallItalic: { fontFamily: fontFamilies.displayItalic, fontSize: 16, lineHeight: 24, color: colors.quiet },
+  small: { fontFamily: fontFamilies.displayRegular, fontSize: 16, lineHeight: 24 },
+  smallItalic: { fontFamily: fontFamilies.displayItalic, fontSize: 16, lineHeight: 24 },
   // Inter Tight: dates, area names and actions; captions for the smallest print.
-  label: { fontFamily: fontFamilies.ui, fontSize: 14, lineHeight: 20, letterSpacing: 0.28, color: colors.quiet },
-  caption: { fontFamily: fontFamilies.ui, fontSize: 13, lineHeight: 18, letterSpacing: 0.26, color: colors.quiet },
+  label: { fontFamily: fontFamilies.ui, fontSize: 14, lineHeight: 20, letterSpacing: 0.28 },
+  caption: { fontFamily: fontFamilies.ui, fontSize: 13, lineHeight: 18, letterSpacing: 0.26 },
+};
+
+/** The colour each variant is set in. */
+export const variantInk: Record<TextVariant, 'stone' | 'quiet'> = {
+  figure: 'stone',
+  display: 'stone',
+  title: 'stone',
+  lead: 'stone',
+  body: 'stone',
+  small: 'quiet',
+  smallItalic: 'quiet',
+  label: 'quiet',
+  caption: 'quiet',
 };
 
 /** Line heights as numbers, for layout tuned against a line (offsets, negative margins). */
