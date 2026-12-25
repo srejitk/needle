@@ -109,8 +109,8 @@ export default function RootLayout(): ReactElement | null {
         <Stack.Screen name="memory/[checkinId]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         {/* Changing an effort is the same kind of quiet step as opening a memory: one fade. */}
         <Stack.Screen name="effort/[areaId]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
-        {/* Adding a forgotten check-in is the same kind of quiet step: one fade. */}
-        <Stack.Screen name="catch-up" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
+        {/* Opening a day is the same kind of quiet step: one fade. */}
+        <Stack.Screen name="day/[date]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="look-back" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="year/[year]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="settings" options={{ animation: reduceMotion ? 'none' : 'fade' }} />

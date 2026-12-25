@@ -29,11 +29,18 @@ const photo = {
   sort: 0,
   created_at: '2026-10-02T07:00:00.000Z',
 };
+const dayNote = {
+  log_date: '2020-01-01',
+  note: 'Snow.',
+  created_at: '2026-10-02T07:00:00.000Z',
+  updated_at: '2026-10-02T07:00:00.000Z',
+};
 const manifest = {
   format: BACKUP_FORMAT,
   efforts: [effort],
   checkins: [checkin],
   photos: [photo],
+  day_notes: [dayNote],
   settings: [{ key: 'theme', value: 'dark' }],
 };
 const parse = (patch: object) => parseManifest(JSON.stringify({ ...manifest, ...patch }));
@@ -42,6 +49,11 @@ describe('parseManifest', () => {
   it('reads a whole backup', () => {
     expect(parse({})).toEqual(manifest);
     expect(photoFiles(parse({}))).toEqual(['abc-1.jpg', 'abc-1_t.jpg']);
+  });
+
+  it('reads a format 1 backup, from before days had words', () => {
+    expect(parse({ format: 1, day_notes: undefined })).toEqual({ ...manifest, format: 1, day_notes: [] });
+    expect(() => parse({ day_notes: undefined })).toThrow('no day_notes');
   });
 
   it('drops columns it does not know', () => {

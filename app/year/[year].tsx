@@ -11,8 +11,9 @@ import { TroubleLine } from '../../src/components/TroubleLine';
 import { ClosingPage, MomentColumn, OpeningPage } from '../../src/components/YearColumns';
 import { getDB } from '../../src/db/client';
 import { getEntriesBetween } from '../../src/db/queries/checkins';
+import { getNotesBetween } from '../../src/db/queries/dayNotes';
 import { getPhotosBetween } from '../../src/db/queries/photos';
-import type { Photo, ThreadEntry } from '../../src/db/types';
+import type { ThreadEntry } from '../../src/db/types';
 import { useClock } from '../../src/hooks/useClock';
 import { groupByCheckin } from '../../src/logic/photos';
 import {
@@ -25,6 +26,7 @@ import {
   yearColumns,
   yearScales,
   type YearColumn,
+  type YearData,
   type YearScale,
 } from '../../src/logic/yearReview';
 import { screenPadding } from '../../src/theme/tokens';
@@ -36,10 +38,7 @@ const PILL_GAP = 16;
 const PILL_HEIGHT = 50;
 const FADE_MS = 300;
 
-interface Year {
-  entries: ThreadEntry[];
-  photosByCheckin: Record<string, Photo[]>;
-}
+const NOTHING: YearData = { entries: [], photosByCheckin: {}, notes: {} };
 
 type Page = { kind: 'opening'; key: string } | { kind: 'closing'; key: string } | { kind: 'column'; key: string; column: YearColumn };
 
@@ -53,7 +52,7 @@ export default function YearScreen(): ReactElement {
   const reduceMotion = useReducedMotion();
   const { width: screenWidth } = useWindowDimensions();
   const width = Math.round(Math.min(COLUMN_MAX, screenWidth * COLUMN_SHARE));
-  const [data, setData] = useState<Year | null>(null);
+  const [data, setData] = useState<YearData | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [chosen, setChosen] = useState<YearScale | null>(null);
   /** Where the list starts when the scale changes. */
@@ -71,11 +70,11 @@ export default function YearScreen(): ReactElement {
       let cancelled = false;
       const { from, before } = yearBounds(year);
       const db = getDB();
-      Promise.all([getEntriesBetween(db, from, before), getPhotosBetween(db, from, before)])
-        .then(([entries, photos]) => {
+      Promise.all([getEntriesBetween(db, from, before), getPhotosBetween(db, from, before), getNotesBetween(db, from, before)])
+        .then(([entries, photos, notes]) => {
           if (cancelled) return;
           setTrouble(null);
-          setData({ entries, photosByCheckin: groupByCheckin(photos) });
+          setData({ entries, photosByCheckin: groupByCheckin(photos), notes });
         })
         .catch(e => {
           console.warn('Could not read the year', e);
@@ -87,12 +86,12 @@ export default function YearScreen(): ReactElement {
     }, [year]),
   );
 
-  const scales = useMemo(() => yearScales(data?.entries ?? []), [data]);
+  const scales = useMemo(() => yearScales(data ?? NOTHING), [data]);
   // The picked moments, when there are enough days to pick from.
   const scale = chosen && scales.includes(chosen) ? chosen : scales.includes('moments') ? 'moments' : 'days';
-  const columns = useMemo(() => (data ? yearColumns(data.entries, data.photosByCheckin, scale) : []), [data, scale]);
-  const summary = useMemo(() => summarise(data?.entries ?? []), [data]);
-  const cover = useMemo(() => (data ? coverPhotos(data.entries, data.photosByCheckin) : []), [data]);
+  const columns = useMemo(() => yearColumns(data ?? NOTHING, scale), [data, scale]);
+  const summary = useMemo(() => summarise(data ?? NOTHING), [data]);
+  const cover = useMemo(() => coverPhotos(data ?? NOTHING), [data]);
   const pages = useMemo<Page[]>(
     () => [
       { kind: 'opening', key: 'opening' },
@@ -107,7 +106,7 @@ export default function YearScreen(): ReactElement {
   const changeScale = (next: YearScale): void => {
     if (!data) return;
     const page = Math.round(scrollX.value / width);
-    const nextColumns = yearColumns(data.entries, data.photosByCheckin, next);
+    const nextColumns = yearColumns(data, next);
     // The opening and closing pages keep their places; a column goes to the one nearest its day.
     let at = page <= 0 ? 0 : nextColumns.length + 1;
     if (page > 0 && page <= columns.length) {
@@ -135,6 +134,7 @@ export default function YearScreen(): ReactElement {
     (entry: ThreadEntry) => router.push(`/memory/${entry.id}?from=year` as Href),
     [router],
   );
+  const openDay = useCallback((date: string) => router.push(`/day/${date}` as Href), [router]);
   const restart = useCallback(
     () => list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion }),
     [reduceMotion],
@@ -170,11 +170,12 @@ export default function YearScreen(): ReactElement {
               scrollX={scrollX}
               reduceMotion={reduceMotion}
               onPress={openMemory}
+              onPressDay={openDay}
             />
           );
       }
     },
-    [year, photosByCheckin, width, bottomInset, summary, cover, clock.today, restart, scrollX, reduceMotion, openMemory],
+    [year, photosByCheckin, width, bottomInset, summary, cover, clock.today, restart, scrollX, reduceMotion, openMemory, openDay],
   );
 
   return (
@@ -186,7 +187,7 @@ export default function YearScreen(): ReactElement {
         <View style={{ paddingHorizontal: screenPadding, paddingTop: 16 }}>
           <TroubleLine>{trouble}</TroubleLine>
         </View>
-      ) : data && data.entries.length === 0 ? (
+      ) : data && summary.days === 0 ? (
         <AppText variant="title" ink="quiet" style={{ paddingHorizontal: screenPadding, paddingTop: 40 }}>
           {`Nothing on your thread from ${year}.`}
         </AppText>

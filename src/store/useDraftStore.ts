@@ -14,9 +14,12 @@ export interface CheckinDraft {
 interface DraftState {
   checkins: Record<string, CheckinDraft>;
   efforts: Record<string, EffortDraft>;
+  /** A day's own words, by log date. */
+  days: Record<string, string>;
   /** null forgets the draft. */
   setCheckin: (key: string, draft: CheckinDraft | null) => void;
   setEffort: (areaId: string, draft: EffortDraft | null) => void;
+  setDay: (logDate: string, draft: string | null) => void;
 }
 
 function put<T>(record: Record<string, T>, key: string, value: T | null): Record<string, T> {
@@ -35,6 +38,8 @@ export function checkinDraftKey(effortId: string, logDate: string): string {
 export const useDraftStore = create<DraftState>(set => ({
   checkins: {},
   efforts: {},
+  days: {},
   setCheckin: (key, draft) => set(s => ({ checkins: put(s.checkins, key, draft) })),
   setEffort: (areaId, draft) => set(s => ({ efforts: put(s.efforts, areaId, draft) })),
+  setDay: (logDate, draft) => set(s => ({ days: put(s.days, logDate, draft) })),
 }));

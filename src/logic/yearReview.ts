@@ -11,9 +11,24 @@ export const MIN_REVIEW_DAYS = 3;
 /** Up to this many days are all shown; picking among them would only hide things. */
 export const SHOW_ALL_DAYS = 12;
 export const DAYS_PER_MONTH = 4;
-export const ENTRIES_PER_MONTH = 3;
+export const KEPT_PER_MONTH = 3;
 
 type PhotosByCheckin = Record<string, Photo[]>;
+
+/** Everything kept in one year. */
+export interface YearData {
+  /** Oldest first. */
+  entries: ThreadEntry[];
+  photosByCheckin: PhotosByCheckin;
+  /** The person's own words for a day, by day. */
+  notes: Record<string, string>;
+}
+
+/** A day's own words, tied to no effort. */
+export interface DayNote {
+  date: string;
+  text: string;
+}
 
 export interface YearColumn {
   key: string;
@@ -23,6 +38,7 @@ export interface YearColumn {
   subtitle: string;
   /** The first day in the column, used to keep the place when the scale changes. */
   date: string;
+  notes: DayNote[];
   entries: ThreadEntry[];
   /** The areas that moved, in the order they first did. */
   areas: AreaId[];
@@ -53,19 +69,36 @@ export function daysLeftIn(year: number, today: string): number {
   return Math.round((new Date(year, 11, 31).getTime() - parseLogDate(today).getTime()) / 86_400_000);
 }
 
-function groupBy(entries: ThreadEntry[], keyOf: (entry: ThreadEntry) => string): [string, ThreadEntry[]][] {
-  const groups = new Map<string, ThreadEntry[]>();
-  for (const entry of entries) {
-    const key = keyOf(entry);
+function groupBy<T>(items: T[], keyOf: (item: T) => string): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
     const list = groups.get(key);
-    if (list) list.push(entry);
-    else groups.set(key, [entry]);
+    if (list) list.push(item);
+    else groups.set(key, [item]);
   }
   return [...groups];
 }
 
-const byDay = (entry: ThreadEntry): string => entry.logDate;
-const byMonth = (entry: ThreadEntry): string => entry.logDate.slice(0, 7);
+interface Day {
+  date: string;
+  entries: ThreadEntry[];
+  notes: DayNote[];
+}
+
+/** Every day with something on it, oldest first. */
+function daysOf({ entries, notes }: YearData): Day[] {
+  const byDate = new Map(groupBy(entries, e => e.logDate));
+  return [...new Set([...byDate.keys(), ...Object.keys(notes)])].sort().map(date => ({
+    date,
+    entries: byDate.get(date) ?? [],
+    notes: notes[date] ? [{ date, text: notes[date] }] : [],
+  }));
+}
+
+function monthsOf(data: YearData): [string, Day[]][] {
+  return groupBy(daysOf(data), day => day.date.slice(0, 7));
+}
 
 /** How much there is to look at: photos first, then the person's own words, then a good day. */
 function richness(entry: ThreadEntry, photos: PhotosByCheckin): number {
@@ -73,6 +106,10 @@ function richness(entry: ThreadEntry, photos: PhotosByCheckin): number {
   return (count > 0 ? 4 + count * 0.25 : 0) + (entry.note?.trim() ? 2 : 0) + (entry.size === 'full' ? 1 : 0);
 }
 
+// Words written for the day itself come before anything on a check-in: nothing asked for them.
+const DAY_NOTE = 8;
+// Among days with words, the ones with more on them.
+const COMPANY = 0.1;
 const REPEATED = 2;
 const CLOSE_BY = 1.5;
 const CLOSE_BY_DAYS = 3;
@@ -107,7 +144,7 @@ function areasOf(entries: ThreadEntry[]): AreaId[] {
   return [...new Set(entries.map(e => e.areaId))];
 }
 
-function dayColumn(date: string, entries: ThreadEntry[]): YearColumn {
+function dayColumn({ date, entries, notes }: Day): YearColumn {
   const d = parseLogDate(date);
   return {
     key: date,
@@ -115,66 +152,79 @@ function dayColumn(date: string, entries: ThreadEntry[]): YearColumn {
     title: `${d.getDate()} ${MONTHS[d.getMonth()]}`,
     subtitle: WEEKDAYS[d.getDay()],
     date,
+    notes,
     entries,
     areas: areasOf(entries),
   };
 }
 
-function momentColumns(entries: ThreadEntry[], photos: PhotosByCheckin): YearColumn[] {
-  return groupBy(entries, byMonth).flatMap(([, monthEntries]) => {
-    const days = groupBy(monthEntries, byDay).map(([date, all]) => {
+function momentColumns(data: YearData): YearColumn[] {
+  const photos = data.photosByCheckin;
+  return monthsOf(data).flatMap(([, days]) => {
+    const candidates = days.map(({ date, entries, notes }) => {
+      const byRichness = [
+        ...notes.map(n => ({ text: n.text, score: DAY_NOTE })),
+        ...entries.map(e => ({ text: entryText(e), score: richness(e, photos) })),
+      ].sort((a, b) => b.score - a.score);
       // Bare check-ins stay out of a day that has something more to show.
-      const rich = all.filter(e => photos[e.id] || e.note?.trim());
-      const best = all.reduce((a, b) => (richness(b, photos) > richness(a, photos) ? b : a));
-      return {
-        date,
-        text: entryText(best),
-        score: richness(best, photos),
-        shown: rich.length > 0 ? rich : [best],
-      };
+      const rich = entries.filter(e => photos[e.id] || e.note?.trim());
+      const best = entries.filter(e => entryText(e) === byRichness[0].text).slice(0, 1);
+      const shown = rich.length > 0 || notes.length > 0 ? rich : best;
+      const company = byRichness.slice(1).reduce((sum, m) => sum + m.score, 0) * COMPANY;
+      return { date, text: byRichness[0].text, score: byRichness[0].score + company, day: { date, notes, entries: shown } };
     });
-    return pick(days, DAYS_PER_MONTH)
+    return pick(candidates, DAYS_PER_MONTH)
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map(day => dayColumn(day.date, day.shown));
+      .map(c => dayColumn(c.day));
   });
 }
 
-function monthColumns(entries: ThreadEntry[], photos: PhotosByCheckin): YearColumn[] {
-  return groupBy(entries, byMonth).map(([month, all]) => {
-    const days = new Set(all.map(e => e.logDate)).size;
-    const shown = pick(
-      all.map(entry => ({ entry, date: entry.logDate, text: entryText(entry), score: richness(entry, photos) })),
-      ENTRIES_PER_MONTH,
-    ).map(p => p.entry);
+function monthColumns(data: YearData): YearColumn[] {
+  return monthsOf(data).map(([month, days]) => {
+    const entries = days.flatMap(d => d.entries);
+    const notes = days.flatMap(d => d.notes);
+    const picked = pick(
+      [
+        ...notes.map(kept => ({ kept, date: kept.date, text: kept.text, score: DAY_NOTE })),
+        ...entries.map(kept => ({
+          kept,
+          date: kept.logDate,
+          text: entryText(kept),
+          score: richness(kept, data.photosByCheckin),
+        })),
+      ],
+      KEPT_PER_MONTH,
+    ).map((p): DayNote | ThreadEntry => p.kept);
     return {
       key: month,
       span: 'month',
       title: MONTHS[Number(month.slice(5)) - 1],
-      subtitle: days === 1 ? 'One day' : `${days} days`,
-      date: all[0].logDate,
-      entries: all.filter(e => shown.includes(e)),
-      areas: areasOf(all),
+      subtitle: days.length === 1 ? 'One day' : `${days.length} days`,
+      date: days[0].date,
+      notes: notes.filter(n => picked.includes(n)),
+      entries: entries.filter(e => picked.includes(e)),
+      areas: areasOf(entries),
     };
   });
 }
 
-/** The columns of a year at one scale, January first. `entries` are the year's, oldest first. */
-export function yearColumns(entries: ThreadEntry[], photos: PhotosByCheckin, scale: YearScale): YearColumn[] {
+/** The columns of a year at one scale, January first. */
+export function yearColumns(data: YearData, scale: YearScale): YearColumn[] {
   switch (scale) {
     case 'months':
-      return monthColumns(entries, photos);
+      return monthColumns(data);
     case 'moments':
-      return momentColumns(entries, photos);
+      return momentColumns(data);
     case 'days':
-      return groupBy(entries, byDay).map(([date, all]) => dayColumn(date, all));
+      return daysOf(data).map(dayColumn);
   }
 }
 
 /** The scales that show something different from each other, furthest first. */
-export function yearScales(entries: ThreadEntry[]): YearScale[] {
+export function yearScales(data: YearData): YearScale[] {
   const scales: YearScale[] = [];
-  if (new Set(entries.map(byMonth)).size > 1) scales.push('months');
-  if (new Set(entries.map(byDay)).size > SHOW_ALL_DAYS) scales.push('moments');
+  if (monthsOf(data).length > 1) scales.push('months');
+  if (daysOf(data).length > SHOW_ALL_DAYS) scales.push('moments');
   return [...scales, 'days'];
 }
 
@@ -195,10 +245,11 @@ export function columnAt(columns: YearColumn[], date: string): number {
   return Math.max(0, (next < 0 ? columns.length : next) - 1);
 }
 
-export function summarise(entries: ThreadEntry[]): YearSummary {
+export function summarise(data: YearData): YearSummary {
+  const { entries, notes } = data;
   return {
-    moments: entries.length,
-    days: new Set(entries.map(byDay)).size,
+    moments: entries.length + Object.keys(notes).length,
+    days: daysOf(data).length,
     byArea: groupBy(entries, e => e.areaId)
       .map(([, list]) => ({ areaId: list[0].areaId, name: list[0].areaName, moments: list.length }))
       .sort((a, b) => b.moments - a.moments),
@@ -208,8 +259,8 @@ export function summarise(entries: ThreadEntry[]): YearSummary {
 const COVER_PHOTOS = 3;
 
 /** A few photos for the opening page, from the start, the middle and the end of the year. */
-export function coverPhotos(entries: ThreadEntry[], photos: PhotosByCheckin): Photo[] {
-  const firsts = entries.flatMap(e => photos[e.id]?.slice(0, 1) ?? []);
+export function coverPhotos({ entries, photosByCheckin }: YearData): Photo[] {
+  const firsts = entries.flatMap(e => photosByCheckin[e.id]?.slice(0, 1) ?? []);
   if (firsts.length <= COVER_PHOTOS) return firsts;
   return Array.from({ length: COVER_PHOTOS }, (_, i) => firsts[Math.floor(((i + 0.5) / COVER_PHOTOS) * firsts.length)]);
 }
@@ -220,7 +271,12 @@ const QUOTE_MAX = 90;
 /** Some notes without a photo are set loose as a line of handwriting instead of a card: always the same ones. */
 export function isQuote(entry: ThreadEntry, photoCount: number): boolean {
   const note = entry.note?.trim() ?? '';
-  return photoCount === 0 && note.length >= QUOTE_MIN && note.length <= QUOTE_MAX && hash(entry.id) % 5 < 2;
+  return photoCount === 0 && note.length >= QUOTE_MIN && isShort(note) && hash(entry.id) % 5 < 2;
+}
+
+/** Whether words are short enough to set large. */
+export function isShort(text: string): boolean {
+  return text.length <= QUOTE_MAX;
 }
 
 /** 'Love · 14 October', or only 'Love' under a heading that already gives the day. */

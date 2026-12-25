@@ -1,5 +1,6 @@
 import { makeMockDb } from '../../testing/mockDb';
 import { MIGRATIONS, runMigrations } from '../migrations';
+import { CREATE_DAY_NOTES } from '../schema';
 
 jest.mock('../client', () => ({ getDB: jest.fn() }));
 
@@ -11,7 +12,7 @@ describe('runMigrations', () => {
     mockDb.getFirstAsync.mockResolvedValueOnce({ user_version: 0 });
     await runMigrations(mockDb as any);
     const sqls = mockDb.execAsync.mock.calls.map(c => c[0] as string);
-    for (const table of ['areas', 'efforts', 'checkins', 'photos', 'settings']) {
+    for (const table of ['areas', 'efforts', 'checkins', 'photos', 'settings', 'day_notes']) {
       expect(sqls.some(s => s.includes(`CREATE TABLE IF NOT EXISTS ${table}`))).toBe(true);
     }
     expect(sqls.some(s => s.includes('idx_efforts_one_active_per_area') && s.includes('WHERE archived_at IS NULL'))).toBe(true);
@@ -30,14 +31,14 @@ describe('runMigrations', () => {
   it('migration 2 adds a nullable intent column to efforts', () => {
     const m2 = MIGRATIONS.find(m => m.version === 2)!;
     expect(m2.up).toEqual(['ALTER TABLE efforts ADD COLUMN intent TEXT']);
-    expect(MIGRATIONS.map(m => m.version)).toEqual([1, 2]);
+    expect(MIGRATIONS.map(m => m.version)).toEqual([1, 2, 3]);
   });
 
-  it('upgrades a v1 database by running only migration 2', async () => {
-    mockDb.getFirstAsync.mockResolvedValueOnce({ user_version: 1 });
+  it('upgrades a v2 database by running only migration 3', async () => {
+    mockDb.getFirstAsync.mockResolvedValueOnce({ user_version: 2 });
     await runMigrations(mockDb as any);
     const sqls = mockDb.execAsync.mock.calls.map(c => c[0] as string);
-    expect(sqls).toEqual(['ALTER TABLE efforts ADD COLUMN intent TEXT', 'PRAGMA user_version = 2']);
+    expect(sqls).toEqual([CREATE_DAY_NOTES, 'PRAGMA user_version = 3']);
     expect(mockDb.withTransactionAsync).toHaveBeenCalledTimes(1);
   });
 

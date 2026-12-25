@@ -1,36 +1,21 @@
 import type { Effort } from '../../db/types';
-import { canCheckInOn, dayLabel, onDay, openDays, pastDayCopy, unmovedEfforts } from '../pastDays';
+import { canCheckInOn, dayLabel, openDays, pastDayCopy, unmovedEfforts } from '../pastDays';
 
 const TODAY = '2026-10-20';
 
 describe('canCheckInOn', () => {
-  it('always allows today and the past seven days', () => {
-    expect(canCheckInOn(TODAY, TODAY, false)).toBe(true);
-    expect(canCheckInOn('2026-10-19', TODAY, false)).toBe(true);
-    expect(canCheckInOn('2026-10-19', TODAY, true)).toBe(true);
-    expect(canCheckInOn('2026-10-13', TODAY, false)).toBe(true);
+  it('allows today and every day before it, however long ago', () => {
+    for (const day of [TODAY, '2026-10-19', '2026-10-12', '2025-01-01', '1998-06-30']) {
+      expect(canCheckInOn(day, TODAY)).toBe(true);
+    }
   });
 
-  it('allows older days only when a check-in exists', () => {
-    expect(canCheckInOn('2026-10-12', TODAY, true)).toBe(true);
-    expect(canCheckInOn('2026-10-12', TODAY, false)).toBe(false);
-    expect(canCheckInOn('2025-01-01', TODAY, false)).toBe(false);
-  });
-
-  it('rejects the future, even with a check-in', () => {
-    expect(canCheckInOn('2026-10-21', TODAY, false)).toBe(false);
-    expect(canCheckInOn('2026-10-21', TODAY, true)).toBe(false);
+  it('rejects the future', () => {
+    expect(canCheckInOn('2026-10-21', TODAY)).toBe(false);
   });
 
   it('rejects anything that is not a date', () => {
-    expect(canCheckInOn('', TODAY, true)).toBe(false);
-    expect(canCheckInOn('yesterday', TODAY, true)).toBe(false);
-    expect(canCheckInOn('2026-02-30', TODAY, true)).toBe(false);
-  });
-
-  it('works across a month boundary', () => {
-    expect(canCheckInOn('2026-09-24', '2026-10-01', false)).toBe(true);
-    expect(canCheckInOn('2026-09-23', '2026-10-01', false)).toBe(false);
+    for (const day of ['', 'yesterday', '2026-02-30']) expect(canCheckInOn(day, TODAY)).toBe(false);
   });
 });
 
@@ -93,12 +78,5 @@ describe('openDays', () => {
   it('leaves out days where everything moved', () => {
     const moved = all.map(e => ({ logDate: '2026-10-19', areaId: e.areaId }));
     expect(openDays(all, moved, TODAY).map(d => d.date)).not.toContain('2026-10-19');
-  });
-});
-
-describe('onDay', () => {
-  it('speaks of yesterday, then of weekdays', () => {
-    expect(onDay('2026-10-19', TODAY)).toBe('yesterday');
-    expect(onDay('2026-10-14', TODAY)).toBe('on Wednesday');
   });
 });

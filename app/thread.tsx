@@ -6,7 +6,7 @@ import { GestureDetector, GestureStateManager, usePanGesture } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../src/components/AppText';
 import { StatusBarFade } from '../src/components/StatusBarFade';
-import { ChapterRow, EmptyRow, EndRow, EntryRow, ForgotRow, StillOpenRow, YearRow } from '../src/components/ThreadRows';
+import { ChapterRow, EmptyRow, EndRow, EntryRow, ForgotRow, NoteRow, StillOpenRow, YearRow } from '../src/components/ThreadRows';
 import { TextAction } from '../src/components/TextAction';
 import { TopBar } from '../src/components/TopBar';
 import { getDB } from '../src/db/client';
@@ -63,6 +63,7 @@ export default function ThreadScreen(): ReactElement {
   const [barHeight, setBarHeight] = useState(insets.top + BAR_HEIGHT);
   const entries = useThreadStore(s => s.entries);
   const photosByCheckin = useThreadStore(s => s.photosByCheckin);
+  const notes = useThreadStore(s => s.notes);
   const oldestLoaded = useThreadStore(s => s.oldestLoaded);
   const reachedEnd = useThreadStore(s => s.reachedEnd);
   const loaded = useThreadStore(s => s.loaded);
@@ -108,21 +109,24 @@ export default function ThreadScreen(): ReactElement {
     setView(WHOLE_THREAD).catch(e => console.warn('Could not read the thread', e));
   }, [setView]);
 
-  const hasHistory = useMemo(() => entries.some(e => e.logDate < clock.today), [entries, clock.today]);
+  const hasHistory = useMemo(
+    () => entries.some(e => e.logDate < clock.today) || Object.keys(notes).some(day => day < clock.today),
+    [entries, notes, clock.today],
+  );
   const items = useMemo(
     () =>
       narrowed
-        ? buildViewChapters(entries, clock.today)
-        : buildChapters(entries, clock.today, oldestLoaded, hasHistory, letBe),
-    [entries, clock.today, oldestLoaded, hasHistory, narrowed, letBe],
+        ? buildViewChapters(entries, clock.today, notes)
+        : buildChapters(entries, clock.today, oldestLoaded, hasHistory, letBe, notes),
+    [entries, clock.today, oldestLoaded, hasHistory, narrowed, letBe, notes],
   );
   const isEmpty = items.some(i => i.kind === 'empty');
 
   // Offered only once there is a history, and only when the past week is missing a current effort.
   const efforts = useEffortStore(s => s.efforts);
   const forgotten = useMemo(() => {
-    if (!hasHistory || narrowed) return false;
-    return openDays(efforts, entries, clock.today).length > 0;
+    if (!hasHistory || narrowed) return undefined;
+    return openDays(efforts, entries, clock.today)[0]?.date;
   }, [hasHistory, narrowed, entries, efforts, clock.today]);
   const listItems = useMemo<ListItem[]>(() => {
     const list: ListItem[] = [...items];
@@ -133,7 +137,7 @@ export default function ThreadScreen(): ReactElement {
     return list;
   }, [items, forgotten, clock.today, yearReady, endingYear, narrowed, isEmpty]);
   const openYear = useCallback((year: number) => router.push(`/year/${year}` as Href), [router]);
-  const openCatchUp = useCallback(() => router.push('/catch-up' as Href), [router]);
+  const openDay = useCallback((day: string) => router.push(`/day/${day}` as Href), [router]);
   const openLookBack = useCallback(() => router.push('/look-back' as Href), [router]);
 
   const openMemory = useCallback(
@@ -199,8 +203,11 @@ export default function ThreadScreen(): ReactElement {
               chapter={item}
               paddingTop={chapterGap(listItems, index, barHeight)}
               threadFromTick={isEmpty && index === 0}
+              onPress={openDay}
             />
           );
+        case 'note':
+          return <NoteRow note={item} onPress={openDay} />;
         case 'entry': {
           const first = listItems[index - 1]?.kind !== 'entry';
           return (
@@ -217,12 +224,12 @@ export default function ThreadScreen(): ReactElement {
         case 'stillOpen':
           return <StillOpenRow />;
         case 'forgot':
-          return <ForgotRow onPress={openCatchUp} />;
+          return <ForgotRow onPress={() => forgotten && openDay(forgotten)} />;
         case 'year':
           return <YearRow year={item.year} paddingTop={barHeight + FIRST_CHAPTER_GAP} onPress={openYear} />;
       }
     },
-    [listItems, barHeight, isEmpty, openMemory, openCatchUp, openYear, photosByCheckin],
+    [listItems, barHeight, isEmpty, openMemory, openDay, openYear, forgotten, photosByCheckin],
   );
 
   return (

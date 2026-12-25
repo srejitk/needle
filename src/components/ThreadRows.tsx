@@ -5,7 +5,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import type { Photo, ThreadEntry } from '../db/types';
 import { useThreadTextWidth } from '../hooks/useThreadTextWidth';
 import { extraCount, tiltFor } from '../logic/photos';
-import { entryText, type ChapterItem } from '../logic/thread';
+import { entryText, type ChapterItem, type NoteItem } from '../logic/thread';
 import { lineHeights } from '../theme/tokens';
 import { useColors } from '../theme/useTheme';
 import { THREAD_TEXT_X, THREAD_X } from '../theme/thread';
@@ -29,12 +29,14 @@ interface ChapterRowProps {
   paddingTop: number;
   /** Start the thread at the tick, not the top of the row (the first chapter of an empty thread). */
   threadFromTick?: boolean;
+  /** Opens the day, to change it or add to it. */
+  onPress: (day: string) => void;
 }
 
 // The tick sits at the middle of the chapter title line.
 const TICK_OFFSET = lineHeights.display / 2;
 
-export function ChapterRow({ chapter, paddingTop, threadFromTick = false }: ChapterRowProps): ReactElement {
+export function ChapterRow({ chapter, paddingTop, threadFromTick = false, onPress }: ChapterRowProps): ReactElement {
   const colors = useColors();
   return (
     <FadeRow>
@@ -51,7 +53,11 @@ export function ChapterRow({ chapter, paddingTop, threadFromTick = false }: Chap
           >
             <Path d="M1 1H21" stroke={colors.thread} strokeWidth={1.5} strokeLinecap="round" />
           </Svg>
-          <View
+          <PressableFade
+            onPress={() => onPress(chapter.day)}
+            accessibilityRole="button"
+            accessibilityLabel={`${chapter.title}, ${chapter.date}`}
+            accessibilityHint={chapter.quiet ? 'Opens it, to add something' : 'Opens this day, to change or add to it'}
             style={{
               flexDirection: 'row',
               alignItems: 'baseline',
@@ -65,16 +71,42 @@ export function ChapterRow({ chapter, paddingTop, threadFromTick = false }: Chap
             <AppText variant="display">
               {chapter.title}
             </AppText>
-            <AppText variant="caption">
-              {chapter.date}
-            </AppText>
-          </View>
+            {/* One group, so on a narrow phone they drop below the day together. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12 }}>
+              <AppText variant="caption">{chapter.date}</AppText>
+              <AppText variant="caption" style={{ textDecorationLine: 'underline' }}>
+                {chapter.quiet ? 'Add' : 'Edit'}
+              </AppText>
+            </View>
+          </PressableFade>
           {chapter.quiet === 'one' ? (
             <AppText variant="label" style={{ paddingLeft: THREAD_TEXT_X, paddingTop: 18 }}>
               A quiet day.
             </AppText>
           ) : null}
         </View>
+      </ThreadFrame>
+    </FadeRow>
+  );
+}
+
+/** The person's own words for a day, above its knots. They tie none of their own. */
+export function NoteRow({ note, onPress }: { note: NoteItem; onPress: (day: string) => void }): ReactElement {
+  const textWidth = useThreadTextWidth();
+  return (
+    <FadeRow>
+      <ThreadFrame seed={note.key}>
+        <PressableFade
+          onPress={() => onPress(note.day)}
+          accessibilityRole="button"
+          accessibilityLabel={note.text}
+          accessibilityHint="Opens this day"
+          style={{ paddingTop: 22, paddingLeft: THREAD_TEXT_X, width: THREAD_TEXT_X + textWidth }}
+        >
+          <AppText variant="smallItalic" ink="stone">
+            {note.text}
+          </AppText>
+        </PressableFade>
       </ThreadFrame>
     </FadeRow>
   );

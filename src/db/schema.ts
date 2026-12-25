@@ -76,5 +76,14 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('reminders_on', '1'),
   ('onboarded', '0')`;
 
+// Migration 3: the person's own words for a day, tied to no effort.
+export const CREATE_DAY_NOTES = `
+CREATE TABLE IF NOT EXISTS day_notes (
+  log_date TEXT PRIMARY KEY,
+  note TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`;
+
 // Migration 2: the "what do you want to keep moving?" answer from onboarding.
 export const ADD_EFFORT_INTENT = 'ALTER TABLE efforts ADD COLUMN intent TEXT';

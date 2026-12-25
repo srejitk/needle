@@ -3,9 +3,10 @@ import { ScrollView, View } from 'react-native';
 import { useDerivedValue, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import type { AreaId, Photo, ThreadEntry } from '../db/types';
+import { formatDayLabel, parseLogDate } from '../logic/dates';
 import { hash } from '../logic/hash';
 import { entryText } from '../logic/thread';
-import { isQuote, momentMeta, type YearColumn, type YearSummary } from '../logic/yearReview';
+import { isQuote, isShort, momentMeta, type DayNote, type YearColumn, type YearSummary } from '../logic/yearReview';
 import { CARD_TINT, spacing, tint } from '../theme/tokens';
 import { useColors } from '../theme/useTheme';
 import { AppText } from './AppText';
@@ -109,6 +110,25 @@ function Moment({ entry, photos, dated, width, open, onPress }: MomentProps): Re
   );
 }
 
+/** The person's own words for a day: always loose, as they belong to no area. */
+function DayWords({ note, dated, onPress }: { note: DayNote; dated: boolean; onPress: (date: string) => void }): ReactElement {
+  const day = formatDayLabel(parseLogDate(note.date));
+  return (
+    <PressableFade
+      onPress={() => onPress(note.date)}
+      accessibilityRole="button"
+      accessibilityLabel={dated ? `${note.text}. ${day}` : note.text}
+      accessibilityHint="Opens this day"
+      style={{ paddingHorizontal: CARD_PADDING, paddingVertical: spacing.md, gap: spacing.sm }}
+    >
+      <AppText variant={isShort(note.text) ? 'quote' : 'smallItalic'} ink="stone">
+        {note.text}
+      </AppText>
+      {dated ? <AppText variant="caption">{day}</AppText> : null}
+    </PressableFade>
+  );
+}
+
 // Where a column's cards sit in the room that is left, so neighbours step up and down.
 const LEANS = [0, 0.45, 0.15, 0.7, 0.3];
 
@@ -157,6 +177,7 @@ interface ColumnProps {
   scrollX: SharedValue<number>;
   reduceMotion: boolean;
   onPress: (entry: ThreadEntry) => void;
+  onPressDay: (date: string) => void;
 }
 
 /** A day or a month: its name, its knots on the thread, and what is kept there. */
@@ -169,6 +190,7 @@ export const MomentColumn = memo(function MomentColumn({
   scrollX,
   reduceMotion,
   onPress,
+  onPressDay,
 }: ColumnProps): ReactElement {
   const open = useDerivedValue(() =>
     reduceMotion ? 1 : Math.max(0, 1 - Math.abs(scrollX.value / width - index)),
@@ -186,6 +208,9 @@ export const MomentColumn = memo(function MomentColumn({
       }
       strip={<ThreadStrip width={width} seed={column.key} areas={column.areas} />}
     >
+      {column.notes.map(note => (
+        <DayWords key={note.date} note={note} dated={column.span === 'month'} onPress={onPressDay} />
+      ))}
       {column.entries.map(entry => (
         <Moment
           key={entry.id}
