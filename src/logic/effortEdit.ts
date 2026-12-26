@@ -1,9 +1,8 @@
 import type { EffortInput } from '../db/queries/efforts';
 import type { AreaId, Effort } from '../db/types';
 import {
-  DEFAULT_TIMES,
-  canContinue,
-  createInitialDraft,
+  emptyAreaDraft,
+  isEffortReady,
   normalizeText,
   resolveSizes,
   type AreaDraft,
@@ -26,7 +25,7 @@ export type SavePlan =
 
 /** The fields to start from: the active effort's, or empty ones (and the area's usual time) when there is none. */
 export function draftFromEffort(areaId: AreaId, effort: Effort | null | undefined): EffortDraft {
-  if (!effort) return { intent: '', good: '', ordinary: '', floor: '', time: DEFAULT_TIMES[areaId] };
+  if (!effort) return emptyAreaDraft(areaId);
   return {
     intent: effort.intent ?? '',
     good: effort.fullText,
@@ -36,20 +35,13 @@ export function draftFromEffort(areaId: AreaId, effort: Effort | null | undefine
   };
 }
 
-/** Same rules as onboarding's intent and sizes steps: an intent and a lowest day are required. */
-export function canSaveDraft(areaId: AreaId, draft: EffortDraft): boolean {
-  const onboarding = createInitialDraft();
-  onboarding.areas[areaId] = draft;
-  return canContinue({ kind: 'intent', areaId }, onboarding) && canContinue({ kind: 'sizes', areaId }, onboarding);
-}
-
 /**
  * Decides how to save. Past thread entries read their words through the check-in's effort id,
  * so any change to a size text must make a new effort; the old one is archived untouched.
  * Intent and time are not shown in the thread, so they update in place.
  */
 export function planSave(areaId: AreaId, effort: Effort | null | undefined, draft: EffortDraft): SavePlan {
-  if (!canSaveDraft(areaId, draft)) return { kind: 'invalid' };
+  if (!isEffortReady(draft)) return { kind: 'invalid' };
   const sizes = resolveSizes(draft);
   const intent = normalizeText(draft.intent);
   const defaultTime = draft.time;

@@ -1,0 +1,110 @@
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { ScrollView, View } from 'react-native';
+import { AppText } from '../src/components/AppText';
+import { ChoiceRow } from '../src/components/ChoiceRow';
+import { PressableFade } from '../src/components/PressableFade';
+import { Screen } from '../src/components/Screen';
+import { TopBar } from '../src/components/TopBar';
+import { TroubleLine } from '../src/components/TroubleLine';
+import { getDB } from '../src/db/client';
+import { getThreadMonths } from '../src/db/queries/checkins';
+import type { AreaId } from '../src/db/types';
+import { useClock } from '../src/hooks/useClock';
+import { monthLabel } from '../src/logic/thread';
+import { useAreaStore } from '../src/store/useAreaStore';
+import { useThreadStore } from '../src/store/useThreadStore';
+import { screenPadding } from '../src/theme/tokens';
+import { useColors } from '../src/theme/useTheme';
+
+/** Narrows the thread to one area, or takes it back to a month. */
+export default function LookBackScreen(): ReactElement {
+  const router = useRouter();
+  const clock = useClock();
+  const colors = useColors();
+  const areas = useAreaStore(s => s.areas);
+  const setView = useThreadStore(s => s.setView);
+  const [areaId, setAreaId] = useState<AreaId | null>(() => useThreadStore.getState().view.areaId);
+  const [months, setMonths] = useState<string[]>([]);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const leaving = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getThreadMonths(getDB(), areaId)
+      .then(found => {
+        if (!cancelled) setMonths(found);
+      })
+      .catch(e => {
+        console.warn('Could not read the months', e);
+        if (!cancelled) setTrouble("The months didn't open. Close this and try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [areaId]);
+
+  const close = (): void => {
+    if (leaving.current) return;
+    leaving.current = true;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
+  const show = (month: string | null): void => {
+    setTrouble(null);
+    setView({ areaId, month })
+      .then(close)
+      .catch(e => {
+        console.warn('Could not open that part of the thread', e);
+        setTrouble("That part didn't open. Try again.");
+      });
+  };
+
+  const rows: { key: string; label: string; month: string | null }[] = [
+    { key: 'newest', label: 'From today', month: null },
+    ...months.map(month => ({ key: month, label: monthLabel(month, clock.today), month })),
+  ];
+
+  return (
+    <Screen>
+      <TopBar label="Close" onPress={close} />
+      <ScrollView
+        contentContainerStyle={{ paddingTop: 16, paddingHorizontal: screenPadding, paddingBottom: 64 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <AppText variant="display">Look back</AppText>
+        <View accessibilityRole="radiogroup" style={{ paddingTop: 40, gap: 21 }}>
+          <ChoiceRow selected={areaId === null} onPress={() => setAreaId(null)}>
+            Everything
+          </ChoiceRow>
+          {areas.map(area => (
+            <ChoiceRow
+              key={area.id}
+              selected={areaId === area.id}
+              dotColor={colors[area.id]}
+              onPress={() => setAreaId(area.id)}
+            >
+              {`Only ${area.name}`}
+            </ChoiceRow>
+          ))}
+        </View>
+        <AppText variant="label" style={{ paddingTop: 48, paddingBottom: 12 }}>
+          Start from
+        </AppText>
+        <TroubleLine>{trouble}</TroubleLine>
+        {rows.map(row => (
+          <PressableFade
+            key={row.key}
+            onPress={() => show(row.month)}
+            accessibilityRole="button"
+            accessibilityLabel={row.label}
+            style={{ minHeight: 52, justifyContent: 'center' }}
+          >
+            <AppText variant="lead">{row.label}</AppText>
+          </PressableFade>
+        ))}
+      </ScrollView>
+    </Screen>
+  );
+}

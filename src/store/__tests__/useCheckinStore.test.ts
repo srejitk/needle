@@ -1,6 +1,6 @@
 import { makeMockDb } from '../../testing/mockDb';
 import { upsertCheckin, deleteCheckin } from '../../db/queries/checkins';
-import { addPhoto, deletePhotosForCheckin, getPhotosForCheckins } from '../../db/queries/photos';
+import { addPhoto, deletePhoto, getPhotosForCheckins, setPhotoSort } from '../../db/queries/photos';
 import type { Checkin, Photo } from '../../db/types';
 import { deletePhotoFiles, storePhotos } from '../../photos/storePhotos';
 import { useCheckinStore } from '../useCheckinStore';
@@ -16,7 +16,8 @@ jest.mock('../../db/queries/checkins', () => ({
 }));
 jest.mock('../../db/queries/photos', () => ({
   addPhoto: jest.fn(),
-  deletePhotosForCheckin: jest.fn(),
+  deletePhoto: jest.fn(),
+  setPhotoSort: jest.fn(),
   getPhotosForCheckins: jest.fn(async () => []),
 }));
 jest.mock('../../photos/storePhotos', () => ({ storePhotos: jest.fn(), deletePhotoFiles: jest.fn() }));
@@ -39,13 +40,25 @@ describe('useCheckinStore.checkIn', () => {
     (getPhotosForCheckins as jest.Mock).mockResolvedValueOnce([oldPhoto]);
     const result = await useCheckinStore.getState().checkIn('e1', 'small', null, picked);
     expect(storePhotos).toHaveBeenCalledWith(picked);
-    expect(deletePhotosForCheckin).toHaveBeenCalledWith(mockDb, 'c1');
+    expect(deletePhoto).toHaveBeenCalledWith(mockDb, 'old');
     expect(addPhoto).toHaveBeenCalledWith(
       mockDb,
       expect.objectContaining({ checkinId: 'c1', fileName: 'f1.jpg', thumbName: 'f1_t.jpg', sort: 0 }),
     );
     expect(deletePhotoFiles).toHaveBeenCalledWith([oldPhoto]);
     expect(result.photos).toHaveLength(1);
+  });
+
+  it('keeps chosen photos, adds new ones after them, and drops only the rest', async () => {
+    const dropped = { ...oldPhoto, id: 'dropped' };
+    (getPhotosForCheckins as jest.Mock).mockResolvedValueOnce([dropped, oldPhoto]);
+    const result = await useCheckinStore.getState().checkIn('e1', 'small', null, [oldPhoto, ...picked]);
+    expect(storePhotos).toHaveBeenCalledWith(picked);
+    expect(deletePhoto).toHaveBeenCalledTimes(1);
+    expect(deletePhoto).toHaveBeenCalledWith(mockDb, 'dropped');
+    expect(setPhotoSort).toHaveBeenCalledWith(mockDb, 'old', 0);
+    expect(deletePhotoFiles).toHaveBeenCalledWith([dropped]);
+    expect(result.photos.map(p => [p.id, p.sort])).toEqual([['old', 0], ['row', 1]]);
   });
 
   it('writes the given day instead of today', async () => {
@@ -56,7 +69,7 @@ describe('useCheckinStore.checkIn', () => {
   it('leaves photos alone when none are passed', async () => {
     await useCheckinStore.getState().checkIn('e1', 'small', null, null);
     expect(storePhotos).not.toHaveBeenCalled();
-    expect(deletePhotosForCheckin).not.toHaveBeenCalled();
+    expect(deletePhoto).not.toHaveBeenCalled();
     expect(deletePhotoFiles).toHaveBeenCalledWith([]);
   });
 

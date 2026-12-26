@@ -1,18 +1,19 @@
 import type { Effort } from '../../db/types';
-import { canCheckInOn, dayLabel, pastDayCopy, unmovedEfforts } from '../pastDays';
+import { canCheckInOn, dayLabel, onDay, openDays, pastDayCopy, unmovedEfforts } from '../pastDays';
 
 const TODAY = '2026-10-20';
 
 describe('canCheckInOn', () => {
-  it('always allows today and yesterday', () => {
+  it('always allows today and the past seven days', () => {
     expect(canCheckInOn(TODAY, TODAY, false)).toBe(true);
     expect(canCheckInOn('2026-10-19', TODAY, false)).toBe(true);
     expect(canCheckInOn('2026-10-19', TODAY, true)).toBe(true);
+    expect(canCheckInOn('2026-10-13', TODAY, false)).toBe(true);
   });
 
   it('allows older days only when a check-in exists', () => {
-    expect(canCheckInOn('2026-10-18', TODAY, true)).toBe(true);
-    expect(canCheckInOn('2026-10-18', TODAY, false)).toBe(false);
+    expect(canCheckInOn('2026-10-12', TODAY, true)).toBe(true);
+    expect(canCheckInOn('2026-10-12', TODAY, false)).toBe(false);
     expect(canCheckInOn('2025-01-01', TODAY, false)).toBe(false);
   });
 
@@ -28,8 +29,8 @@ describe('canCheckInOn', () => {
   });
 
   it('works across a month boundary', () => {
-    expect(canCheckInOn('2026-09-30', '2026-10-01', false)).toBe(true);
-    expect(canCheckInOn('2026-09-29', '2026-10-01', false)).toBe(false);
+    expect(canCheckInOn('2026-09-24', '2026-10-01', false)).toBe(true);
+    expect(canCheckInOn('2026-09-23', '2026-10-01', false)).toBe(false);
   });
 });
 
@@ -75,5 +76,29 @@ describe('unmovedEfforts', () => {
   it('is empty when every area moved, and everything when none did', () => {
     expect(unmovedEfforts(all, ['health', 'work', 'love'])).toEqual([]);
     expect(unmovedEfforts(all, [])).toEqual(all);
+  });
+});
+
+describe('openDays', () => {
+  const effort = (areaId: Effort['areaId']): Effort => ({ id: `e-${areaId}`, areaId }) as Effort;
+  const all = [effort('health'), effort('work')];
+
+  it('lists the past seven days newest first, with what each is missing', () => {
+    const days = openDays(all, [{ logDate: '2026-10-19', areaId: 'health' }], TODAY);
+    expect(days).toHaveLength(7);
+    expect(days[0]).toEqual({ date: '2026-10-19', efforts: [all[1]] });
+    expect(days[6].date).toBe('2026-10-13');
+  });
+
+  it('leaves out days where everything moved', () => {
+    const moved = all.map(e => ({ logDate: '2026-10-19', areaId: e.areaId }));
+    expect(openDays(all, moved, TODAY).map(d => d.date)).not.toContain('2026-10-19');
+  });
+});
+
+describe('onDay', () => {
+  it('speaks of yesterday, then of weekdays', () => {
+    expect(onDay('2026-10-19', TODAY)).toBe('yesterday');
+    expect(onDay('2026-10-14', TODAY)).toBe('on Wednesday');
   });
 });

@@ -19,6 +19,8 @@ describe('settings queries', () => {
       remindersOn: false,
       onboarded: true,
       letBeDate: '2026-10-20',
+      theme: 'system',
+      onboardingDraft: null,
     });
   });
 
@@ -30,6 +32,8 @@ describe('settings queries', () => {
       remindersOn: true,
       onboarded: false,
       letBeDate: null,
+      theme: 'system',
+      onboardingDraft: null,
     });
   });
 
@@ -57,6 +61,21 @@ describe('settings queries', () => {
     expect(params).toEqual(['let_be_date', '2026-10-20']);
     mockDb.getAllAsync.mockResolvedValueOnce([{ key: params[0], value: params[1] }]);
     expect((await getSettings(mockDb as any)).letBeDate).toBe('2026-10-20');
+  });
+
+  it('no set work hours are stored as empty, so they do not fall back to the default', async () => {
+    await setSetting(mockDb as any, 'workStart', null);
+    const [, params] = mockDb.runAsync.mock.calls[0];
+    expect(params).toEqual(['work_start', '']);
+    mockDb.getAllAsync.mockResolvedValueOnce([{ key: 'work_start', value: '' }]);
+    expect((await getSettings(mockDb as any)).workStart).toBeNull();
+  });
+
+  it('reads a theme it knows, and falls back to the phone for anything else', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([{ key: 'theme', value: 'dark' }]);
+    expect((await getSettings(mockDb as any)).theme).toBe('dark');
+    mockDb.getAllAsync.mockResolvedValueOnce([{ key: 'theme', value: 'sepia' }]);
+    expect((await getSettings(mockDb as any)).theme).toBe('system');
   });
 
   it('setSetting with null clears the key', async () => {

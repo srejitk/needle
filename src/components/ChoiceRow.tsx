@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { View } from 'react-native';
-import { colors, lineHeights } from '../theme/tokens';
+import { lineHeights } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 import { AppText } from './AppText';
 import { PressableFade } from './PressableFade';
 
@@ -30,9 +31,10 @@ export function ChoiceRow({
   onPress,
   children,
   label,
-  dotColor = colors.stone,
+  dotColor,
   variant = 'body',
 }: Props): ReactElement {
+  const colors = useColors();
   const lineHeight = lineHeights[variant];
   const pad = (ROW_MIN - lineHeight) / 2;
   const ink = selected ? colors.stone : colors.quiet;
@@ -64,7 +66,7 @@ export function ChoiceRow({
             width: DOT,
             height: DOT,
             borderRadius: DOT / 2,
-            backgroundColor: dotColor,
+            backgroundColor: dotColor ?? colors.stone,
           }}
         />
       ) : null}

@@ -4,19 +4,20 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import { BackHandler, View } from 'react-native';
 import { AppText } from '../../src/components/AppText';
 import { AreaLabel } from '../../src/components/AreaLabel';
-import { LineInput, type LineInputRef } from '../../src/components/LineInput';
+import { EffortFields } from '../../src/components/EffortFields';
 import { Screen } from '../../src/components/Screen';
 import { SoftButton } from '../../src/components/SoftButton';
 import { TextAction } from '../../src/components/TextAction';
+import { TopBar } from '../../src/components/TopBar';
+import { TroubleLine } from '../../src/components/TroubleLine';
 import type { Area, Effort } from '../../src/db/types';
-import { canSaveDraft, draftFromEffort, planSave, type EffortDraft } from '../../src/logic/effortEdit';
-import { stepTime } from '../../src/logic/onboarding';
+import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
+import { draftFromEffort, planSave, type EffortDraft } from '../../src/logic/effortEdit';
+import { isEffortReady } from '../../src/logic/onboarding';
 import { StepFrame } from '../../src/onboarding/StepFrame';
-import { FLOOR_EXAMPLES } from '../../src/onboarding/steps';
-import { TimeControl } from '../../src/onboarding/TimeControl';
-import { useKeyboardHeight } from '../../src/onboarding/useKeyboardHeight';
 import { useAreaStore } from '../../src/store/useAreaStore';
 import { useCheckinStore } from '../../src/store/useCheckinStore';
+import { useDraftStore } from '../../src/store/useDraftStore';
 import { useEffortStore } from '../../src/store/useEffortStore';
 import { useThreadStore } from '../../src/store/useThreadStore';
 import { spacing } from '../../src/theme/tokens';
@@ -31,16 +32,24 @@ interface FormProps {
 function EffortForm({ area, effort, onDone }: FormProps): ReactElement {
   const keyboardHeight = useKeyboardHeight();
   const saveEdit = useEffortStore(s => s.saveEdit);
-  const [draft, setDraft] = useState<EffortDraft>(() => draftFromEffort(area.id, effort));
+  const keepDraft = useDraftStore(s => s.setEffort);
+  const [unfinished] = useState(() => useDraftStore.getState().efforts[area.id] ?? null);
+  const [draft, setDraft] = useState<EffortDraft>(() => unfinished ?? draftFromEffort(area.id, effort));
   const [saving, setSaving] = useState(false);
-  const goodRef = useRef<LineInputRef>(null);
-  const ordinaryRef = useRef<LineInputRef>(null);
-  const floorRef = useRef<LineInputRef>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const ready = isEffortReady(draft);
 
-  const patch = (fields: Partial<EffortDraft>): void => setDraft(d => ({ ...d, ...fields }));
-  const valid = canSaveDraft(area.id, draft);
+  // Closing or going back keeps what was typed for next time; only the last line lets go of it.
+  const change = (next: EffortDraft): void => {
+    setDraft(next);
+    keepDraft(area.id, next);
+  };
+  const letGo = (): void => {
+    keepDraft(area.id, null);
+    onDone();
+  };
 
-  // Android back is "Leave it as it was", except while a save is landing.
+  // Android back closes the screen, except while a save is landing.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => saving);
     return () => sub.remove();
@@ -51,10 +60,12 @@ function EffortForm({ area, effort, onDone }: FormProps): ReactElement {
     const plan = planSave(area.id, effort, draft);
     if (plan.kind === 'invalid') return;
     if (plan.kind === 'unchanged') {
+      keepDraft(area.id, null);
       onDone();
       return;
     }
     setSaving(true);
+    setTrouble(null);
     try {
       await saveEdit(plan);
       // Today's check-in may now point at a new effort, and the thread reads its words through it.
@@ -63,75 +74,39 @@ function EffortForm({ area, effort, onDone }: FormProps): ReactElement {
         useThreadStore.getState().loaded ? useThreadStore.getState().refresh() : Promise.resolve(),
       ]);
       Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
+      keepDraft(area.id, null);
       onDone();
     } catch (e) {
       console.warn('Could not save the change', e);
+      setTrouble("That didn't save. Try again.");
       setSaving(false);
     }
-  }, [saving, area.id, effort, draft, saveEdit, onDone]);
+  }, [saving, area.id, effort, draft, saveEdit, keepDraft, onDone]);
 
   return (
     <Screen>
+      <TopBar label="Close" onPress={onDone} disabled={saving} />
       <View style={{ flex: 1 }}>
         <StepFrame eyebrow={<AreaLabel area={area.id} name={area.name} />} title="What do you want to keep moving?">
           <View style={{ gap: spacing.xxl }}>
-            <LineInput
-              size="headline"
-              value={draft.intent}
-              onChangeText={intent => patch({ intent })}
-              placeholder="One thing"
-              accent={area.color}
-              returnKeyType="next"
-              onSubmitEditing={() => goodRef.current?.focus()}
-            />
-            <View style={{ gap: spacing.xxl }}>
-              <LineInput
-                label="On a good day"
-                value={draft.good}
-                onChangeText={good => patch({ good })}
-                accent={area.color}
-                inputRef={goodRef}
-                returnKeyType="next"
-                onSubmitEditing={() => ordinaryRef.current?.focus()}
-              />
-              <LineInput
-                label="On an ordinary day"
-                value={draft.ordinary}
-                onChangeText={ordinary => patch({ ordinary })}
-                accent={area.color}
-                inputRef={ordinaryRef}
-                returnKeyType="next"
-                onSubmitEditing={() => floorRef.current?.focus()}
-              />
-              <View style={{ gap: spacing.xs }}>
-                <LineInput
-                  size="floor"
-                  label="On your lowest day"
-                  emphasis
-                  value={draft.floor}
-                  onChangeText={floor => patch({ floor })}
-                  placeholder={FLOOR_EXAMPLES[area.id]}
-                  accent={area.color}
-                  accentAlways
-                  inputRef={floorRef}
-                  returnKeyType="done"
-                  dismissOnSubmit
-                />
-                <AppText variant="smallItalic" style={{ paddingTop: spacing.xs }}>
-                  This one always counts.
-                </AppText>
-              </View>
-            </View>
-            <TimeControl
-              value={draft.time}
-              name={`${area.name} time`}
-              caption="Around"
-              onEarlier={() => setDraft(d => ({ ...d, time: stepTime(d.time, -1) }))}
-              onLater={() => setDraft(d => ({ ...d, time: stepTime(d.time, 1) }))}
-            />
+            {unfinished ? <AppText variant="smallItalic">Picked up where you left off.</AppText> : null}
+            <EffortFields area={area} draft={draft} onChange={change} />
             <View style={{ alignItems: 'center', gap: spacing.md, paddingTop: spacing.md }}>
-              <SoftButton label="Keep it" onPress={keep} disabled={!valid || saving} />
-              <TextAction label="Leave it as it was" onPress={onDone} disabled={saving} tone="quiet" />
+              <TroubleLine>{trouble}</TroubleLine>
+              {ready ? null : (
+                <AppText variant="label" style={{ textAlign: 'center' }}>
+                  The first line and your lowest day are all it needs.
+                </AppText>
+              )}
+              <SoftButton label="Keep it" onPress={keep} disabled={!ready || saving} />
+              <View style={{ alignItems: 'center' }}>
+                <TextAction
+                  label={effort ? 'Leave it as it was' : 'Not now'}
+                  onPress={letGo}
+                  disabled={saving}
+                  tone="quiet"
+                />
+              </View>
             </View>
           </View>
         </StepFrame>
@@ -146,7 +121,6 @@ export default function EffortEditScreen(): ReactElement | null {
   const params = useLocalSearchParams<{ areaId: string }>();
   const areas = useAreaStore(s => s.areas);
   const efforts = useEffortStore(s => s.efforts);
-  const effortsLoaded = useEffortStore(s => s.loaded);
   const area = areas.find(a => a.id === params.areaId);
 
   const leaving = useRef(false);
@@ -158,14 +132,11 @@ export default function EffortEditScreen(): ReactElement | null {
   }, [router]);
 
   // Not a real area: nothing to edit.
-  const unknown = areas.length > 0 && !area;
   useEffect(() => {
-    if (unknown) close();
-  }, [unknown, close]);
+    if (!area) close();
+  }, [area, close]);
 
-  // Wait for the stores so the fields are prefilled the first time they appear.
-  if (!area || !effortsLoaded) return <Screen>{null}</Screen>;
-
+  if (!area) return <Screen>{null}</Screen>;
   const effort = efforts.find(e => e.areaId === area.id) ?? null;
   return <EffortForm key={area.id} area={area} effort={effort} onDone={close} />;
 }

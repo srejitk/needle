@@ -1,99 +1,79 @@
 import { create } from 'zustand';
 import { getDB } from '../db/client';
-import { getAreas } from '../db/queries/areas';
 import { completeOnboarding } from '../db/queries/onboarding';
-import type { Area, AreaId } from '../db/types';
+import { setSetting } from '../db/queries/settings';
+import type { AreaId } from '../db/types';
 import {
-  buildSteps,
   createInitialDraft,
-  draftToEfforts,
   nextStep,
+  normalizeText,
+  parseDraft,
   prevStep,
-  stepTime,
-  stepWorkHours,
+  resolveSizes,
   type AreaDraft,
   type OnboardingDraft,
-  type SizeField,
-  type Step,
-  type WorkEdge,
 } from '../logic/onboarding';
 import { useEffortStore } from './useEffortStore';
 import { useSettingsStore } from './useSettingsStore';
 
+const SAVE_DELAY_MS = 400;
+
 interface OnboardingState {
-  areas: Area[];
-  steps: Step[];
-  step: Step;
   draft: OnboardingDraft;
-  /** Loads the areas (in their sort order) and resets the flow to the welcome step. */
-  start: () => Promise<void>;
+  /** Picks up where they left off, or starts at the welcome step. */
+  start: () => void;
   goNext: () => void;
   /** Returns false when already on the first step. */
   goBack: () => boolean;
-  setIntent: (areaId: AreaId, text: string) => void;
-  setSize: (areaId: AreaId, field: SizeField, text: string) => void;
-  nudgeTime: (areaId: AreaId, direction: 1 | -1) => void;
-  nudgeWorkHours: (edge: WorkEdge, direction: 1 | -1) => void;
+  chooseArea: (areaId: AreaId) => void;
+  setArea: (areaId: AreaId, draft: AreaDraft) => void;
   setRemindersOn: (on: boolean) => void;
-  /** Persists the draft in one transaction and refreshes the stores. */
+  /** Persists the effort in one transaction and refreshes the stores. */
   finish: () => Promise<void>;
 }
 
-const WELCOME: Step = { kind: 'welcome' };
+let saving: ReturnType<typeof setTimeout> | undefined;
 
-function patchArea(
-  state: OnboardingState,
-  areaId: AreaId,
-  patch: Partial<AreaDraft>,
-): Pick<OnboardingState, 'draft'> {
-  const { draft } = state;
-  return { draft: { ...draft, areas: { ...draft.areas, [areaId]: { ...draft.areas[areaId], ...patch } } } };
-}
+export const useOnboardingStore = create<OnboardingState>((set, get) => {
+  /** Changes the draft and writes it down a moment later, so closing the app loses nothing. */
+  function change(patch: Partial<OnboardingDraft>): void {
+    set(s => ({ draft: { ...s.draft, ...patch } }));
+    clearTimeout(saving);
+    saving = setTimeout(() => {
+      setSetting(getDB(), 'onboardingDraft', JSON.stringify(get().draft)).catch(e =>
+        console.warn('Could not keep the first-run answers', e),
+      );
+    }, SAVE_DELAY_MS);
+  }
 
-export const useOnboardingStore = create<OnboardingState>((set, get) => ({
-  areas: [],
-  steps: buildSteps([]),
-  step: WELCOME,
-  draft: createInitialDraft(),
-  start: async () => {
-    const areas = (await getAreas(getDB())).sort((a, b) => a.sort - b.sort);
-    set({
-      areas,
-      steps: buildSteps(areas.map(a => a.id)),
-      step: WELCOME,
-      draft: createInitialDraft(),
-    });
-  },
-  goNext: () => {
-    const { steps, step } = get();
-    const next = nextStep(steps, step);
-    if (next) set({ step: next });
-  },
-  goBack: () => {
-    const { steps, step } = get();
-    const prev = prevStep(steps, step);
-    if (!prev) return false;
-    set({ step: prev });
-    return true;
-  },
-  setIntent: (areaId, text) => set(s => patchArea(s, areaId, { intent: text })),
-  setSize: (areaId, field, text) => set(s => patchArea(s, areaId, { [field]: text })),
-  nudgeTime: (areaId, direction) =>
-    set(s => patchArea(s, areaId, { time: stepTime(s.draft.areas[areaId].time, direction) })),
-  nudgeWorkHours: (edge, direction) =>
-    set(s => {
-      const hours = stepWorkHours({ start: s.draft.workStart, end: s.draft.workEnd }, edge, direction);
-      return { draft: { ...s.draft, workStart: hours.start, workEnd: hours.end } };
-    }),
-  setRemindersOn: on => set(s => ({ draft: { ...s.draft, remindersOn: on } })),
-  finish: async () => {
-    const { draft, areas } = get();
-    await completeOnboarding(getDB(), {
-      workStart: draft.workStart,
-      workEnd: draft.workEnd,
-      remindersOn: draft.remindersOn,
-      efforts: draftToEfforts(draft, areas.map(a => a.id)),
-    });
-    await Promise.all([useEffortStore.getState().load(), useSettingsStore.getState().load()]);
-  },
-}));
+  return {
+    draft: createInitialDraft(),
+    start: () => set({ draft: parseDraft(useSettingsStore.getState().settings.onboardingDraft) }),
+    goNext: () => {
+      const next = nextStep(get().draft.step);
+      if (next) change({ step: next });
+    },
+    goBack: () => {
+      const previous = prevStep(get().draft.step);
+      if (!previous) return false;
+      change({ step: previous });
+      return true;
+    },
+    chooseArea: areaId => change({ areaId }),
+    setArea: (areaId, draft) => change({ areas: { ...get().draft.areas, [areaId]: draft } }),
+    setRemindersOn: on => change({ remindersOn: on }),
+    finish: async () => {
+      const { areaId, areas, remindersOn } = get().draft;
+      if (!areaId) throw new Error('No area was chosen');
+      clearTimeout(saving);
+      const area = areas[areaId];
+      await completeOnboarding(getDB(), {
+        remindersOn,
+        efforts: [
+          { areaId, ...resolveSizes(area), defaultTime: area.time, intent: normalizeText(area.intent) },
+        ],
+      });
+      await Promise.all([useEffortStore.getState().load(), useSettingsStore.getState().load()]);
+    },
+  };
+});

@@ -66,6 +66,14 @@ describe('checkins queries', () => {
     expect(list).toHaveLength(1);
   });
 
+  it('getThreadPage limits both the days and the entries to an area', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([]);
+    await getThreadPage(mockDb as any, '2026-10-20', 7, 'love');
+    const [sql, params] = mockDb.getAllAsync.mock.calls[0];
+    expect(params).toEqual(['2026-10-20', 'love', 7, 'love']);
+    expect(sql.match(/\?/g)).toHaveLength(4);
+  });
+
   it('getThreadPage passes beforeDate and limit and joins effort + area', async () => {
     mockDb.getAllAsync.mockResolvedValueOnce([
       {
@@ -84,6 +92,7 @@ describe('checkins queries', () => {
     expect(sql).toContain('JOIN areas');
     expect(sql).toContain('ORDER BY c.log_date DESC');
     expect(params).toEqual(['2026-10-20', 7]);
+    expect(sql).not.toContain('area_id = ?');
     expect(entries[0]).toMatchObject({
       areaId: 'love',
       areaName: 'Love',

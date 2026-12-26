@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "needle",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#F4F1EC",
     "ios": {
       "bundleIdentifier": "com.sreejithk.needle"
@@ -30,7 +30,11 @@
         {
           "backgroundColor": "#F4F1EC",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 76,
+          "dark": {
+            "backgroundColor": "#1B1D1F",
+            "image": "./assets/images/splash-icon.png"
+          }
         }
       ],
       "expo-dev-client",
@@ -41,6 +45,16 @@
           "photosPermission": false,
           "cameraPermission": false,
           "microphonePermission": false
+        }
+      ],
+      "expo-localization",
+      "expo-sharing",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#6C8A71"
         }
       ]
     ],

@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
-import { colors, typeScale } from '../theme/tokens';
+import { typeScale } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 import { PressableFade } from './PressableFade';
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 
 /** The outlined pill ("Begin", "Next", "Start today"). Quieter, not hidden, when disabled. */
 export function SoftButton({ label, onPress, disabled = false }: Props): ReactElement {
+  const colors = useColors();
   const labelStyle = useAnimatedStyle(() => ({
     // A disabled control is exempt from the text contrast floor, so it may use fog.
     color: withTiming(disabled ? colors.fog : colors.stone, { duration: 250 }),

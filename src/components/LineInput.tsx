@@ -1,6 +1,7 @@
 import { useState, type ComponentRef, type ReactElement, type Ref } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
-import { colors, fontFamilies, typeScale, type TextVariant } from '../theme/tokens';
+import { fontFamilies, typeScale, type TextVariant } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 import { AppText } from './AppText';
 
 export type LineInputRef = ComponentRef<typeof TextInput>;
@@ -19,6 +20,8 @@ interface Props {
   onChangeText: (text: string) => void;
   placeholder?: string;
   size?: Size;
+  /** Spoken name for a field without a visible label; the placeholder is only an example. */
+  accessibilityLabel?: string;
   /** Small Inter label above the field. */
   label?: string;
   /** Darker label and text, for the field that matters most. */
@@ -44,6 +47,7 @@ export function LineInput({
   onChangeText,
   placeholder,
   size = 'field',
+  accessibilityLabel,
   label,
   emphasis = false,
   accent,
@@ -55,6 +59,7 @@ export function LineInput({
   onSubmitEditing,
   dismissOnSubmit = false,
 }: Props): ReactElement {
+  const colors = useColors();
   const [focused, setFocused] = useState(false);
   const metrics = SIZES[size];
   const scale = typeScale[metrics.variant];
@@ -102,8 +107,8 @@ export function LineInput({
             ref={inputRef}
             value={value}
             onChangeText={onChangeText}
-            accessibilityLabel={label ?? placeholder}
-            accessibilityHint={label ? placeholder : undefined}
+            accessibilityLabel={label ?? accessibilityLabel ?? placeholder}
+            accessibilityHint={(label ?? accessibilityLabel) ? placeholder : undefined}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             autoFocus={autoFocus}

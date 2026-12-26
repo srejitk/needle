@@ -1,4 +1,4 @@
-import { formatDayLabel, minutesOf, nextDay, parseLogDate, previousDay, todayString, toLogDate } from '../dates';
+import { daysBefore, formatDayLabel, formatTime, minutesIntoDay, minutesOf, nextDay, parseLogDate, previousDay, todayString, toLogDate } from '../dates';
 
 describe('dates', () => {
   it('toLogDate uses local time and zero-pads', () => {
@@ -10,8 +10,28 @@ describe('dates', () => {
     expect(todayString(new Date(2026, 11, 31, 12))).toBe('2026-12-31');
   });
 
-  it('todayString defaults to the current day', () => {
-    expect(todayString()).toBe(toLogDate(new Date()));
+  it('the day ends at three in the morning, not at midnight', () => {
+    expect(todayString(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31');
+    expect(todayString(new Date(2027, 0, 1, 0, 30))).toBe('2026-12-31');
+    expect(todayString(new Date(2027, 0, 1, 2, 59))).toBe('2026-12-31');
+    expect(todayString(new Date(2027, 0, 1, 3, 0))).toBe('2027-01-01');
+  });
+
+  it('minutesIntoDay puts the small hours last', () => {
+    expect(minutesIntoDay(3 * 60)).toBe(0);
+    expect(minutesIntoDay(0)).toBeGreaterThan(minutesIntoDay(23 * 60));
+  });
+
+  it('formatTime follows the phone', () => {
+    expect(formatTime('07:05', true)).toBe('07:05');
+    expect(formatTime('07:05', false)).toBe('7:05 am');
+    expect(formatTime('00:30', false)).toBe('12:30 am');
+    expect(formatTime('12:00', false)).toBe('12:00 pm');
+    expect(formatTime('19:30', false)).toBe('7:30 pm');
+  });
+
+  it('daysBefore crosses months', () => {
+    expect(daysBefore('2026-11-03', 7)).toBe('2026-10-27');
   });
 
   it('minutesOf converts HH:MM', () => {

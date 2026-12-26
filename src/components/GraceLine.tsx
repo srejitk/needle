@@ -8,7 +8,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { colors } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 
 interface Props {
   /** Colour of the draining line (the area colour). */
@@ -27,6 +27,7 @@ const LINE_HEIGHT = 1.5;
  * it is just the static hairline.
  */
 export function GraceLine({ color, durationMs, startedAt }: Props): ReactElement {
+  const colors = useColors();
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(1);
 

@@ -5,12 +5,14 @@ import { getPhotosForCheckins } from '../db/queries/photos';
 import type { Photo, ThreadEntry } from '../db/types';
 import { nextDay, todayString } from '../logic/dates';
 import { groupByCheckin } from '../logic/photos';
-import { oldestLogDate } from '../logic/thread';
+import { WHOLE_THREAD, monthEnd, oldestLogDate, type ThreadView } from '../logic/thread';
 
 /** Active days fetched per page. The first page also has room for today. */
 export const PAGE_DAYS = 14;
 
 interface ThreadState {
+  /** What part of the thread is on show. */
+  view: ThreadView;
   /** Newest first, as the query returns them. */
   entries: ThreadEntry[];
   /** Photos of the loaded entries, by check-in id, in print order. */
@@ -23,6 +25,8 @@ interface ThreadState {
   loadMore: () => Promise<void>;
   /** Reloads what is already on screen, so a new check-in appears. */
   refresh: () => Promise<void>;
+  /** Shows another part of the thread, from its top. */
+  setView: (view: ThreadView) => Promise<void>;
 }
 
 async function loadPhotos(entries: ThreadEntry[]): Promise<Record<string, Photo[]>> {
@@ -40,7 +44,9 @@ let loadingMore = false;
 export const useThreadStore = create<ThreadState>((set, get) => {
   async function reload(days: number): Promise<void> {
     const run = ++generation;
-    const entries = await getThreadPage(getDB(), nextDay(todayString()), days);
+    const { areaId, month } = get().view;
+    const before = month ? monthEnd(month) : nextDay(todayString());
+    const entries = await getThreadPage(getDB(), before, days, areaId);
     const photosByCheckin = await loadPhotos(entries);
     if (run !== generation) return;
     set({
@@ -53,6 +59,7 @@ export const useThreadStore = create<ThreadState>((set, get) => {
   }
 
   return {
+    view: WHOLE_THREAD,
     entries: [],
     photosByCheckin: {},
     oldestLoaded: null,
@@ -65,7 +72,7 @@ export const useThreadStore = create<ThreadState>((set, get) => {
       loadingMore = true;
       const run = generation;
       try {
-        const page = await getThreadPage(getDB(), oldestLoaded, PAGE_DAYS);
+        const page = await getThreadPage(getDB(), oldestLoaded, PAGE_DAYS, get().view.areaId);
         const pagePhotos = await loadPhotos(page);
         if (run !== generation) return;
         const entries = [...get().entries, ...page];
@@ -78,6 +85,10 @@ export const useThreadStore = create<ThreadState>((set, get) => {
       } finally {
         loadingMore = false;
       }
+    },
+    setView: async view => {
+      set({ view, loaded: false });
+      await reload(PAGE_DAYS + 1);
     },
     refresh: () => reload(Math.max(distinctDays(get().entries), PAGE_DAYS + 1)),
   };

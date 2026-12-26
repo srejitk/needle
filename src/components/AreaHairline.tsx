@@ -2,11 +2,12 @@ import type { ReactElement } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import type { AreaId } from '../db/types';
-import { colors, screenPadding, typeScale } from '../theme/tokens';
+import { screenPadding, typeScale } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 import { AreaGlyph } from './AreaGlyph';
 import { PressableFade } from './PressableFade';
 
-export type HairlineState = 'active' | 'done' | 'idle' | 'faint';
+export type HairlineState = 'active' | 'done' | 'idle' | 'faint' | 'unset';
 
 export interface HairlineArea {
   id: AreaId;
@@ -36,12 +37,10 @@ function Slot({
   state: HairlineState;
   onSelect?: (area: AreaId) => void;
 }): ReactElement {
-  // Faint dims the label and the idle glyph, never the linen box behind the glyph.
-  const labelFadeStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(state === 'faint' ? 0.65 : 1, { duration: FADE_MS }),
-  }));
+  const colors = useColors();
+  // Faint dims the idle glyph only: the label stays readable, and so does the linen box.
   const idleStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(state === 'idle' ? 1 : state === 'faint' ? 0.65 : 0, {
+    opacity: withTiming(state === 'idle' ? 1 : state === 'faint' || state === 'unset' ? 0.65 : 0, {
       duration: FADE_MS,
     }),
   }));
@@ -91,7 +90,7 @@ function Slot({
   const body = (
     <View style={{ width: SLOT_WIDTH, alignItems: 'center', gap: 10 }}>
       <View style={{ width: BOX_WIDTH, height: BOX_HEIGHT }} />
-      <Animated.Text style={[typeScale.caption, labelStyle, labelFadeStyle]}>{area.name}</Animated.Text>
+      <Animated.Text style={[typeScale.caption, labelStyle]}>{area.name}</Animated.Text>
     </View>
   );
 
@@ -110,7 +109,7 @@ function Slot({
         accessibilityRole="button"
         accessibilityLabel={area.name}
         accessibilityValue={state === 'done' ? { text: 'moved today' } : undefined}
-        accessibilityHint="Opens the check-in"
+        accessibilityHint={state === 'unset' ? 'Sets up this area' : 'Opens the check-in'}
         style={{ minHeight: 48, minWidth: SLOT_WIDTH }}
       >
         {body}
@@ -122,6 +121,7 @@ function Slot({
 
 /** The four area glyphs on a hairline, labels beneath. */
 export function AreaHairline({ areas, states, hidden = false, onSelect }: Props): ReactElement {
+  const colors = useColors();
   const fadeStyle = useAnimatedStyle(() => ({
     opacity: withTiming(hidden ? 0 : 1, { duration: FADE_MS }),
   }));

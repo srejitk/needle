@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react';
-import { View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { ScrollView, View } from 'react-native';
 import { Directions, GestureDetector, useFlingGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { AreaHairline, type HairlineState } from '../src/components/AreaHairline
 import { AreaLabel } from '../src/components/AreaLabel';
 import { PressableFade } from '../src/components/PressableFade';
 import { TextAction } from '../src/components/TextAction';
+import { TroubleLine } from '../src/components/TroubleLine';
 import type { Area, AreaId, Effort, Size } from '../src/db/types';
 import { useClock } from '../src/hooks/useClock';
 import { formatDayLabel, parseLogDate } from '../src/logic/dates';
@@ -17,7 +18,8 @@ import { useAreaStore } from '../src/store/useAreaStore';
 import { useCheckinStore } from '../src/store/useCheckinStore';
 import { useEffortStore } from '../src/store/useEffortStore';
 import { useSettingsStore } from '../src/store/useSettingsStore';
-import { colors, screenPadding } from '../src/theme/tokens';
+import { screenPadding } from '../src/theme/tokens';
+import { useColors } from '../src/theme/useTheme';
 
 const FADE_MS = 400;
 
@@ -27,22 +29,24 @@ interface BodyProps {
   /** `commit` records the check-in at once, without the form. */
   onOpen: (effort: Effort, size?: Size, commit?: boolean) => void;
   onLetBe: () => void;
-  /** The first area, where an empty Now starts; undefined until areas load. */
-  firstArea: Area | undefined;
+  /** Takes "Let it be" back. */
+  onChangeMind: () => void;
+  /** The first area without an effort, offered when there is nothing else to do. */
+  nextArea: Area | undefined;
   onSetUp: (area: Area) => void;
 }
 
-function Body({ state, area, onOpen, onLetBe, firstArea, onSetUp }: BodyProps): ReactElement {
+function Body({ state, area, onOpen, onLetBe, onChangeMind, nextArea, onSetUp }: BodyProps): ReactElement {
   switch (state.kind) {
     case 'noEfforts':
       return (
         <>
-          <AppText variant="title" style={{ color: colors.quiet }}>
+          <AppText variant="title" ink="quiet">
             Nothing to move yet.
           </AppText>
-          {firstArea ? (
+          {nextArea ? (
             <View style={{ paddingTop: 36 }}>
-              <TextAction label={`Start with ${firstArea.name}`} onPress={() => onSetUp(firstArea)} />
+              <TextAction label={`Start with ${nextArea.name}`} onPress={() => onSetUp(nextArea)} />
             </View>
           ) : null}
         </>
@@ -51,14 +55,26 @@ function Body({ state, area, onOpen, onLetBe, firstArea, onSetUp }: BodyProps): 
       return (
         <>
           <AppText variant="display">{state.headline}</AppText>
-          <AppText style={{ color: colors.quiet, paddingTop: 20 }}>{state.subline}</AppText>
+          <AppText ink="quiet" style={{ paddingTop: 20 }}>
+            {state.subline}
+          </AppText>
+          {nextArea ? (
+            <View style={{ paddingTop: 36 }}>
+              <TextAction label={`Add ${nextArea.name} too`} onPress={() => onSetUp(nextArea)} />
+            </View>
+          ) : null}
         </>
       );
     case 'letBe':
       return (
-        <AppText variant="title" style={{ color: colors.quiet }}>
-          {state.headline}
-        </AppText>
+        <>
+          <AppText variant="title" ink="quiet">
+            {state.headline}
+          </AppText>
+          <View style={{ paddingTop: 36 }}>
+            <TextAction label="Changed my mind" onPress={onChangeMind} tone="quiet" />
+          </View>
+        </>
       );
     case 'late':
       return (
@@ -70,13 +86,13 @@ function Body({ state, area, onOpen, onLetBe, firstArea, onSetUp }: BodyProps): 
             accessibilityLabel={`Check in: ${state.sentence}`}
             style={{ paddingTop: 36 }}
           >
-            {area ? <AreaLabel key={area.id} area={area.id} name={area.name} /> : null}
+            {area ? <AreaLabel key={area.id} area={area.id} name={area.name} intent={state.effort.intent} /> : null}
             <AppText variant="lead" style={{ paddingTop: 12 }}>
               {state.sentence}
             </AppText>
           </PressableFade>
           <AppText variant="label" style={{ paddingTop: 36, maxWidth: 340 }}>
-            Or let today be quiet. Tomorrow starts fresh.
+            {state.movedToday ? 'Or leave it there. Tomorrow starts fresh.' : 'Or let today be quiet. Tomorrow starts fresh.'}
           </AppText>
           <View style={{ flexDirection: 'row', gap: 32, paddingTop: 36 }}>
             <TextAction label="Done it" onPress={() => onOpen(state.effort, 'smallest', true)} />
@@ -92,7 +108,7 @@ function Body({ state, area, onOpen, onLetBe, firstArea, onSetUp }: BodyProps): 
           accessibilityLabel={`Check in: ${state.sentence}`}
           accessibilityHint="Opens the check-in"
         >
-          {area ? <AreaLabel key={area.id} area={area.id} name={area.name} /> : null}
+          {area ? <AreaLabel key={area.id} area={area.id} name={area.name} intent={state.effort.intent} /> : null}
           <AppText variant="display" style={{ paddingTop: 24 }}>
             {state.sentence}
           </AppText>
@@ -116,23 +132,22 @@ export default function NowScreen(): ReactElement {
   const letBeDate = useSettingsStore(s => s.settings.letBeDate);
   const setSetting = useSettingsStore(s => s.set);
   const efforts = useEffortStore(s => s.efforts);
-  const loadEfforts = useEffortStore(s => s.load);
   const areas = useAreaStore(s => s.areas);
-  const loadAreas = useAreaStore(s => s.load);
-  const todayCheckins = useCheckinStore(s => s.todayCheckins);
+  const colors = useColors();
+  const storedCheckins = useCheckinStore(s => s.todayCheckins);
   const yesterdayMoved = useCheckinStore(s => s.yesterdayMoved);
   const hasHistory = useCheckinStore(s => s.hasHistory);
   const loadToday = useCheckinStore(s => s.loadToday);
 
+  // The stores are filled before this screen first draws; this covers the day turning over.
   useEffect(() => {
-    loadEfforts();
-    loadAreas();
-  }, [loadEfforts, loadAreas]);
-
-  // Also covers the date rolling over while the app stays open.
-  useEffect(() => {
-    loadToday();
+    loadToday().catch(e => console.warn('Could not read today', e));
   }, [loadToday, clock.today]);
+  // Until that lands, last night's check-ins must not pass for this morning's.
+  const todayCheckins = useMemo(
+    () => storedCheckins.filter(c => c.logDate === clock.today),
+    [storedCheckins, clock.today],
+  );
 
   const sorted = useMemo(
     () => sortEffortsByArea(efforts, areas.map(a => a.id)),
@@ -150,7 +165,7 @@ export default function NowScreen(): ReactElement {
   const activeEffort = 'effort' in state ? state.effort : null;
   const marks = areaMarks(sorted, todayCheckins, activeEffort?.id ?? null);
   const hairlineStates = Object.fromEntries(
-    (Object.keys(marks) as AreaId[]).map(id => [id, marks[id] as HairlineState]),
+    (Object.keys(marks) as AreaId[]).map(id => [id, marks[id] satisfies HairlineState]),
   ) as Record<AreaId, HairlineState>;
   const activeArea = areas.find(a => a.id === activeEffort?.areaId);
 
@@ -178,14 +193,8 @@ export default function NowScreen(): ReactElement {
     threadOpening.current = true;
     router.push('/thread');
   }, [router]);
-  const selectArea = useCallback(
-    (areaId: AreaId) => {
-      const effort = sorted.find(e => e.areaId === areaId);
-      if (effort) openCheckin(effort);
-    },
-    [sorted, openCheckin],
-  );
-  const firstArea = useMemo(() => [...areas].sort((a, b) => a.sort - b.sort)[0], [areas]);
+  // In sort order, as the store keeps them.
+  const nextArea = areas.find(a => !efforts.some(e => e.areaId === a.id));
   const setUpArea = useCallback(
     (target: Area) => {
       if (checkinOpening.current) return;
@@ -194,9 +203,33 @@ export default function NowScreen(): ReactElement {
     },
     [router],
   );
-  const letBe = useCallback(() => {
-    setSetting('letBeDate', clock.today);
-  }, [setSetting, clock.today]);
+  const selectArea = useCallback(
+    (areaId: AreaId) => {
+      const effort = sorted.find(e => e.areaId === areaId);
+      const area = areas.find(a => a.id === areaId);
+      if (effort) openCheckin(effort);
+      else if (area) setUpArea(area);
+    },
+    [sorted, areas, openCheckin, setUpArea],
+  );
+  const openSettings = useCallback(() => {
+    if (checkinOpening.current) return;
+    checkinOpening.current = true;
+    router.push('/settings' as Href);
+  }, [router]);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const setLetBe = (date: string | null): void => {
+    setTrouble(null);
+    setSetting('letBeDate', date).catch(e => {
+      console.warn('Could not save that', e);
+      setTrouble("That didn't save. Try again.");
+    });
+  };
+
+  // Large text can outgrow the screen. Only then does the middle scroll, so that otherwise a
+  // swipe up is always the way to the thread.
+  const [roomFor, setRoomFor] = useState(0);
+  const [bodyHeight, setBodyHeight] = useState(0);
 
   const swipeUp = useFlingGesture({
     direction: Directions.UP,
@@ -217,23 +250,43 @@ export default function NowScreen(): ReactElement {
           paddingTop: insets.top + 36,
         }}
       >
-        <View style={{ paddingHorizontal: screenPadding }}>
-          <AppText variant="label">
-            {formatDayLabel(parseLogDate(clock.today))}
-          </AppText>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            columnGap: 24,
+            paddingHorizontal: screenPadding,
+          }}
+        >
+          <AppText variant="label">{formatDayLabel(parseLogDate(clock.today))}</AppText>
+          <TextAction label="Settings" onPress={openSettings} tone="quiet" />
         </View>
-        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: screenPadding }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: screenPadding, paddingVertical: 24 }}
+          showsVerticalScrollIndicator={false}
+          scrollEnabled={bodyHeight > roomFor}
+          onLayout={e => setRoomFor(e.nativeEvent.layout.height)}
+          onContentSizeChange={(_, height) => setBodyHeight(Math.floor(height))}
+        >
           <Animated.View key={bodyKey(state)} entering={FadeIn.duration(FADE_MS)}>
             <Body
               state={state}
               area={activeArea}
               onOpen={openCheckin}
-              onLetBe={letBe}
-              firstArea={firstArea}
+              onLetBe={() => setLetBe(clock.today)}
+              onChangeMind={() => setLetBe(null)}
+              nextArea={nextArea}
               onSetUp={setUpArea}
             />
           </Animated.View>
-        </View>
+          {trouble ? (
+            <View style={{ paddingTop: 24 }}>
+              <TroubleLine>{trouble}</TroubleLine>
+            </View>
+          ) : null}
+        </ScrollView>
         <AreaHairline
           areas={areas.map(a => ({ id: a.id, name: a.name }))}
           states={hairlineStates}

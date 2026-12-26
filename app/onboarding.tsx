@@ -4,23 +4,18 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { BackHandler, Keyboard, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, Keyframe, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AreaHairline, type HairlineState } from '../src/components/AreaHairline';
+import { AppText } from '../src/components/AppText';
 import { Screen } from '../src/components/Screen';
 import { SoftButton } from '../src/components/SoftButton';
-import type { Area, AreaId } from '../src/db/types';
-import { canContinue, stepIndex, type OnboardingDraft, type Step } from '../src/logic/onboarding';
-import {
-  IntentStep,
-  ReadyStep,
-  RemindersStep,
-  SizesStep,
-  WelcomeStep,
-  WhenStep,
-  WorkHoursStep,
-} from '../src/onboarding/steps';
-import { useKeyboardHeight } from '../src/onboarding/useKeyboardHeight';
+import { TopBar } from '../src/components/TopBar';
+import { TroubleLine } from '../src/components/TroubleLine';
+import { useKeyboardHeight } from '../src/hooks/useKeyboardHeight';
+import { canContinue, type StepKind } from '../src/logic/onboarding';
+import { EffortStep, RemindersStep, WelcomeStep } from '../src/onboarding/steps';
+import { useAreaStore } from '../src/store/useAreaStore';
 import { useOnboardingStore } from '../src/store/useOnboardingStore';
-import { colors } from '../src/theme/tokens';
+import { screenPadding, spacing } from '../src/theme/tokens';
+import { useColors } from '../src/theme/useTheme';
 
 const STEP_MS = 400;
 const drift = new Keyframe({
@@ -28,74 +23,27 @@ const drift = new Keyframe({
   100: { opacity: 1, transform: [{ translateY: 0 }] },
 }).duration(STEP_MS);
 
-function stepKey(step: Step): string {
-  return 'areaId' in step ? `${step.kind}:${step.areaId}` : step.kind;
-}
+const BUTTON_LABELS: Record<StepKind, string> = { welcome: 'Begin', effort: 'Next', reminders: 'Start today' };
 
-function buttonLabel(step: Step): string {
-  if (step.kind === 'welcome') return 'Begin';
-  if (step.kind === 'ready') return 'Start today';
-  return 'Next';
-}
-
-function areaState(index: number, current: number): HairlineState {
-  if (index < current) return 'done';
-  return index === current ? 'active' : 'faint';
-}
-
-function hairlineStates(step: Step, order: AreaId[]): Record<AreaId, HairlineState> {
-  const current = 'areaId' in step ? order.indexOf(step.areaId) : -1;
-  const states = {} as Record<AreaId, HairlineState>;
-  order.forEach((id, i) => {
-    if (step.kind === 'welcome') states[id] = 'idle';
-    else if (step.kind === 'reminders') states[id] = 'done';
-    else if (current < 0) states[id] = 'faint';
-    else states[id] = areaState(i, current);
-  });
-  return states;
-}
-
-interface StepContentProps {
-  step: Step;
-  areas: Area[];
-  draft: OnboardingDraft;
-  onSubmit: () => void;
-}
-
-function StepContent({ step, areas, draft, onSubmit }: StepContentProps): ReactElement | null {
-  const area = 'areaId' in step ? areas.find(a => a.id === step.areaId) : undefined;
-  switch (step.kind) {
-    case 'welcome':
-      return <WelcomeStep />;
-    case 'workHours':
-      return <WorkHoursStep />;
-    case 'intent':
-      return area ? <IntentStep area={area} onSubmit={onSubmit} /> : null;
-    case 'sizes':
-      return area ? <SizesStep area={area} draft={draft} onSubmit={onSubmit} /> : null;
-    case 'when':
-      return area ? <WhenStep area={area} draft={draft} /> : null;
-    case 'reminders':
-      return <RemindersStep />;
-    case 'ready':
-      return <ReadyStep areas={areas} draft={draft} />;
-  }
-}
-
-export default function OnboardingScreen(): ReactElement | null {
+export default function OnboardingScreen(): ReactElement {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
-  const areas = useOnboardingStore(s => s.areas);
-  const step = useOnboardingStore(s => s.step);
-  const steps = useOnboardingStore(s => s.steps);
+  const colors = useColors();
+  const areas = useAreaStore(s => s.areas);
   const draft = useOnboardingStore(s => s.draft);
   const start = useOnboardingStore(s => s.start);
   const goNext = useOnboardingStore(s => s.goNext);
   const goBack = useOnboardingStore(s => s.goBack);
+  const chooseArea = useOnboardingStore(s => s.chooseArea);
+  const setArea = useOnboardingStore(s => s.setArea);
+  const setRemindersOn = useOnboardingStore(s => s.setRemindersOn);
   const finish = useOnboardingStore(s => s.finish);
   const [saving, setSaving] = useState(false);
+  const [trouble, setTrouble] = useState<string | null>(null);
   const keyboardHeight = useKeyboardHeight();
+  const { step } = draft;
+  const area = areas.find(a => a.id === draft.areaId);
 
   useEffect(() => {
     start();
@@ -103,67 +51,74 @@ export default function OnboardingScreen(): ReactElement | null {
 
   // Back = previous step; on the first step the system handles it.
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => goBack());
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => saving || goBack());
     return () => sub.remove();
-  }, [goBack]);
+  }, [goBack, saving]);
 
   // Steps without a text field should not leave the keyboard hanging open.
   useEffect(() => {
-    if (step.kind !== 'intent' && step.kind !== 'sizes') Keyboard.dismiss();
+    if (step !== 'effort') Keyboard.dismiss();
   }, [step]);
 
-  const enabled = canContinue(step, draft) && !saving;
+  const ready = canContinue(draft);
 
   const advance = useCallback(async () => {
-    const { step: current, draft: d, steps: all } = useOnboardingStore.getState();
-    if (!canContinue(current, d)) return;
-    if (current.kind !== 'ready') {
+    if (!ready || saving) return;
+    if (step !== 'reminders') {
       goNext();
       return;
     }
-    if (stepIndex(all, current) < 0) return;
     setSaving(true);
+    setTrouble(null);
     try {
       await finish();
       Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
       router.replace('/');
     } catch (e) {
       console.warn('Could not finish onboarding', e);
+      setTrouble("That didn't save. Try again.");
       setSaving(false);
     }
-  }, [finish, goNext, router]);
-
-  if (areas.length === 0) return <Screen>{null}</Screen>;
-
-  const order = areas.map(a => a.id);
-  const showHairline = step.kind !== 'workHours' && step.kind !== 'ready';
+  }, [ready, saving, step, finish, goNext, router]);
 
   return (
     <Screen>
+      {step === 'welcome' ? (
+        <View style={{ height: spacing.xl }} />
+      ) : (
+        <TopBar label="Back" onPress={goBack} disabled={saving} />
+      )}
       <View style={{ flex: 1 }}>
         <Animated.View
-          key={stepKey(step)}
+          key={step}
           entering={reduceMotion ? FadeIn.duration(STEP_MS) : drift}
           exiting={FadeOut.duration(200)}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         >
-          <StepContent step={step} areas={areas} draft={draft} onSubmit={advance} />
+          {step === 'welcome' ? <WelcomeStep areas={areas} chosen={draft.areaId} onChoose={chooseArea} /> : null}
+          {step === 'effort' && area ? (
+            <EffortStep area={area} draft={draft.areas[area.id]} onChange={next => setArea(area.id, next)} />
+          ) : null}
+          {step === 'reminders' ? <RemindersStep on={draft.remindersOn} onChange={setRemindersOn} /> : null}
         </Animated.View>
       </View>
-      <AreaHairline
-        areas={areas.map(a => ({ id: a.id, name: a.name }))}
-        states={hairlineStates(step, order)}
-        hidden={!showHairline}
-      />
       <View
         style={{
           alignItems: 'center',
-          paddingTop: 37,
-          paddingBottom: keyboardHeight > 0 ? 12 : insets.bottom + 40,
+          gap: spacing.md,
+          paddingTop: spacing.lg,
+          paddingHorizontal: screenPadding,
+          paddingBottom: keyboardHeight > 0 ? 12 : insets.bottom + 32,
           backgroundColor: colors.linen,
         }}
       >
-        <SoftButton label={buttonLabel(step)} onPress={advance} disabled={!enabled} />
+        <TroubleLine>{trouble}</TroubleLine>
+        {step === 'effort' && !ready ? (
+          <AppText variant="label" style={{ textAlign: 'center' }}>
+            The first line and your lowest day are all it needs.
+          </AppText>
+        ) : null}
+        <SoftButton label={BUTTON_LABELS[step]} onPress={advance} disabled={!ready || saving} />
       </View>
       <View style={{ height: keyboardHeight }} />
     </Screen>

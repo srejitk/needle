@@ -10,7 +10,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../src/components/AppText';
 import { AreaGlyph } from '../../src/components/AreaGlyph';
-import { AreaLabel } from '../../src/components/AreaLabel';
 import { Print } from '../../src/components/Print';
 import { TextAction } from '../../src/components/TextAction';
 import { ThreadFrame } from '../../src/components/ThreadSegment';
@@ -24,7 +23,9 @@ import { fitPrint, tiltFor } from '../../src/logic/photos';
 import { sizeText } from '../../src/logic/sizes';
 import { formatMemoryMeta } from '../../src/logic/thread';
 import { useCheckinStore } from '../../src/store/useCheckinStore';
-import { colors, lineHeights } from '../../src/theme/tokens';
+import { useIs24Hour } from '../../src/time/useTimeFormat';
+import { lineHeights } from '../../src/theme/tokens';
+import { useColors } from '../../src/theme/useTheme';
 import { THREAD_TEXT_X, THREAD_X } from '../../src/theme/thread';
 
 const KNOT_SIZE = 18;
@@ -34,7 +35,7 @@ const PRINT_MAX_HEIGHT = 380;
 const PRINT_INSET = 6;
 const PRINT_TILT_SCALE = 0.4;
 const PAGER_HEIGHT_MS = 250;
-// Centre of the area label line (AreaLabel is a label-variant line).
+// Centre of the area name's line.
 const LABEL_CENTER = lineHeights.label / 2;
 const PRINT_TOP = 68;
 const PRINT_KNOT_OFFSET = 24;
@@ -111,6 +112,8 @@ export default function MemoryScreen(): ReactElement | null {
   const insets = useSafeAreaInsets();
   const textWidth = useThreadTextWidth();
   const clock = useClock();
+  const colors = useColors();
+  const is24Hour = useIs24Hour();
   const [entry, setEntry] = useState<ThreadEntry | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
 
@@ -186,16 +189,16 @@ export default function MemoryScreen(): ReactElement | null {
             >
               {hasPhotos ? <Prints photos={photos} width={textWidth} /> : null}
               <View style={{ paddingTop: hasPhotos ? 28 : 0 }}>
-                <AreaLabel area={entry.areaId} name={entry.areaName} />
+                <AppText variant="label">{entry.areaName}</AppText>
               </View>
               <AppText variant="title" style={{ paddingTop: 12 }}>
                 {text}
               </AppText>
               {showDone ? (
-                <AppText style={{ color: colors.quiet, paddingTop: 14 }}>{done}</AppText>
+                <AppText ink="quiet" style={{ paddingTop: 14 }}>{done}</AppText>
               ) : null}
               <AppText variant="label" style={{ paddingTop: 24 }}>
-                {formatMemoryMeta(entry, clock.today)}
+                {formatMemoryMeta(entry, clock.today, is24Hour)}
               </AppText>
             </View>
             <View style={{ height: 48 }} />

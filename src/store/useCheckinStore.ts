@@ -7,12 +7,19 @@ import {
   hasCheckinsBefore,
   upsertCheckin,
 } from '../db/queries/checkins';
-import { addPhoto, deletePhotosForCheckin, getPhotosForCheckins } from '../db/queries/photos';
+import { addPhoto, deletePhoto, getPhotosForCheckins, setPhotoSort } from '../db/queries/photos';
 import type { Checkin, Photo, Size } from '../db/types';
 import { previousDay, todayString } from '../logic/dates';
 import { groupByCheckin } from '../logic/photos';
 import { deletePhotoFiles, storePhotos, type PickedImage } from '../photos/storePhotos';
 import { useThreadStore } from './useThreadStore';
+
+/** One photo of a check-in being kept: newly picked, or already on it. */
+export type PhotoChoice = PickedImage | Photo;
+
+function isStored(choice: PhotoChoice): choice is Photo {
+  return 'fileName' in choice;
+}
 
 interface CheckinState {
   todayCheckins: Checkin[];
@@ -25,15 +32,15 @@ interface CheckinState {
   loaded: boolean;
   loadToday: () => Promise<void>;
   /**
-   * Keeps a check-in, today's unless `logDate` is given. `photos` replaces the check-in's photos: null leaves them as they
-   * are, an empty list removes them. Photo files are written first and removed again if the
+   * Keeps a check-in, today's unless `logDate` is given. `photos` is every photo it should
+   * end up with, in order: null leaves them as they are, an empty list removes them all. Photo files are written first and removed again if the
    * database write fails, so a failure never leaves half a check-in.
    */
   checkIn: (
     effortId: string,
     size: Size,
     note?: string | null,
-    photos?: PickedImage[] | null,
+    photos?: PhotoChoice[] | null,
     logDate?: string,
   ) => Promise<{ checkin: Checkin; photos: Photo[] }>;
   /** Deletes the check-in, its photo rows and its photo files. */
@@ -81,7 +88,7 @@ export const useCheckinStore = create<CheckinState>((set, get) => ({
   },
   checkIn: async (effortId, size, note = null, photos = null, logDate = todayString()) => {
     const db = getDB();
-    const stored = photos === null ? [] : await storePhotos(photos);
+    const stored = photos === null ? [] : await storePhotos(photos.filter((p): p is PickedImage => !isStored(p)));
     const saved: { checkin?: Checkin } = {};
     let replaced: Photo[] = [];
     const kept: Photo[] = [];
@@ -93,9 +100,18 @@ export const useCheckinStore = create<CheckinState>((set, get) => ({
           kept.push(...(await getPhotosForCheckins(db, [checkin.id])));
           return;
         }
-        replaced = await getPhotosForCheckins(db, [checkin.id]);
-        await deletePhotosForCheckin(db, checkin.id);
-        for (const [sort, photo] of stored.entries()) {
+        const staying = new Set(photos.filter(isStored).map(p => p.id));
+        replaced = (await getPhotosForCheckins(db, [checkin.id])).filter(p => !staying.has(p.id));
+        for (const photo of replaced) await deletePhoto(db, photo.id);
+        const files = stored.values();
+        for (const [sort, choice] of photos.entries()) {
+          if (isStored(choice)) {
+            await setPhotoSort(db, choice.id, sort);
+            kept.push({ ...choice, sort });
+            continue;
+          }
+          const photo = files.next().value;
+          if (!photo) throw new Error('A picked photo was not stored');
           kept.push(
             await addPhoto(db, {
               checkinId: checkin.id,

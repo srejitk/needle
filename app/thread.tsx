@@ -1,21 +1,29 @@
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
-import { useCallback, useMemo, useRef, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { GestureDetector, GestureStateManager, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppText } from '../src/components/AppText';
 import { StatusBarFade } from '../src/components/StatusBarFade';
 import { ChapterRow, EmptyRow, EndRow, EntryRow, ForgotRow, StillOpenRow } from '../src/components/ThreadRows';
+import { TextAction } from '../src/components/TextAction';
+import { TopBar } from '../src/components/TopBar';
 import type { ThreadEntry } from '../src/db/types';
 import { useClock } from '../src/hooks/useClock';
-import { previousDay } from '../src/logic/dates';
-import { unmovedEfforts } from '../src/logic/pastDays';
-import { buildChapters, type ThreadItem } from '../src/logic/thread';
+import { openDays } from '../src/logic/pastDays';
+import { WHOLE_THREAD, buildChapters, buildViewChapters, monthLabel, type ThreadItem } from '../src/logic/thread';
+import { useAreaStore } from '../src/store/useAreaStore';
 import { useEffortStore } from '../src/store/useEffortStore';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 import { useThreadStore } from '../src/store/useThreadStore';
-import { colors } from '../src/theme/tokens';
+import { screenPadding } from '../src/theme/tokens';
+import { useColors } from '../src/theme/useTheme';
 
-const FIRST_CHAPTER_GAP = 26;
+// The fade under the top bar already leaves some air.
+const FIRST_CHAPTER_GAP = 8;
+// Until the bar has been measured.
+const BAR_HEIGHT = 68;
 const CHAPTER_GAP = 84;
 const AFTER_QUIET_GAP = 62;
 const FIRST_ENTRY_GAP = 42;
@@ -27,7 +35,7 @@ const CLOSE_DISTANCE = 56;
 const CLOSE_AXIS_RATIO = 1.5;
 const GIVE_UP_DISTANCE = 12;
 
-/** The thread's items, plus the one line offering to add a forgotten check-in to yesterday. */
+/** The thread's items, plus the one line offering to add a forgotten check-in to the past week. */
 type ListItem = ThreadItem | { kind: 'forgot'; key: string };
 
 function chapterGap(items: ListItem[], index: number, topInset: number): number {
@@ -41,6 +49,13 @@ export default function ThreadScreen(): ReactElement {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const clock = useClock();
+  const colors = useColors();
+  const view = useThreadStore(s => s.view);
+  const setView = useThreadStore(s => s.setView);
+  const letBe = useSettingsStore(s => s.settings.letBeDate) === clock.today;
+  const areaName = useAreaStore(s => s.areas.find(a => a.id === view.areaId)?.name);
+  const narrowed = view.areaId !== null || view.month !== null;
+  const [barHeight, setBarHeight] = useState(insets.top + BAR_HEIGHT);
   const entries = useThreadStore(s => s.entries);
   const photosByCheckin = useThreadStore(s => s.photosByCheckin);
   const oldestLoaded = useThreadStore(s => s.oldestLoaded);
@@ -50,25 +65,36 @@ export default function ThreadScreen(): ReactElement {
   useFocusEffect(
     useCallback(() => {
       const { loaded: already, refresh, loadFirst } = useThreadStore.getState();
-      (already ? refresh : loadFirst)();
+      (already ? refresh : loadFirst)().catch(e => console.warn('Could not read the thread', e));
     }, []),
   );
+  // Next time it opens whole again.
+  useEffect(
+    () => () => {
+      if (useThreadStore.getState().view !== WHOLE_THREAD) useThreadStore.setState({ view: WHOLE_THREAD, loaded: false });
+    },
+    [],
+  );
+  const showWhole = useCallback(() => {
+    setView(WHOLE_THREAD).catch(e => console.warn('Could not read the thread', e));
+  }, [setView]);
 
   const hasHistory = useMemo(() => entries.some(e => e.logDate < clock.today), [entries, clock.today]);
   const items = useMemo(
-    () => buildChapters(entries, clock.today, oldestLoaded, hasHistory),
-    [entries, clock.today, oldestLoaded, hasHistory],
+    () =>
+      narrowed
+        ? buildViewChapters(entries, clock.today)
+        : buildChapters(entries, clock.today, oldestLoaded, hasHistory, letBe),
+    [entries, clock.today, oldestLoaded, hasHistory, narrowed, letBe],
   );
   const isEmpty = items.some(i => i.kind === 'empty');
 
-  // Offered only once there is a history, and only for current efforts whose area did not move yesterday.
+  // Offered only once there is a history, and only when the past week is missing a current effort.
   const efforts = useEffortStore(s => s.efforts);
-  const yesterday = previousDay(clock.today);
   const forgotten = useMemo(() => {
-    if (!hasHistory) return false;
-    const moved = entries.filter(e => e.logDate === yesterday).map(e => e.areaId);
-    return unmovedEfforts(efforts, moved).length > 0;
-  }, [hasHistory, entries, efforts, yesterday]);
+    if (!hasHistory || narrowed) return false;
+    return openDays(efforts, entries, clock.today).length > 0;
+  }, [hasHistory, narrowed, entries, efforts, clock.today]);
   const listItems = useMemo<ListItem[]>(() => {
     if (!forgotten) return items;
     // Just before the first day after today's block, so it sits where yesterday begins.
@@ -76,18 +102,30 @@ export default function ThreadScreen(): ReactElement {
     if (at < 0) return items;
     return [...items.slice(0, at), { kind: 'forgot', key: 'forgot' }, ...items.slice(at)];
   }, [items, forgotten, clock.today]);
-  const openYesterday = useCallback(() => router.push('/yesterday' as Href), [router]);
+  const openCatchUp = useCallback(() => router.push('/catch-up' as Href), [router]);
+  const openLookBack = useCallback(() => router.push('/look-back' as Href), [router]);
 
   const openMemory = useCallback(
     (entry: ThreadEntry) => router.push(`/memory/${entry.id}` as Href),
     [router],
   );
   const scrollY = useRef(0);
+  // A fresh list starts at its top.
+  useEffect(() => {
+    if (!loaded) scrollY.current = 0;
+  }, [loaded]);
   const closing = useRef(false);
   const touch = useRef<{ x: number; y: number; atTop: boolean } | null>(null);
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollY.current = e.nativeEvent.contentOffset.y;
   }, []);
+
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [router]);
 
   // Never competes with scrolling: it stays idle (list scrolls natively) and only takes the
   // touch when the list was at the top at touch-down and the drag is a clear downward pull.
@@ -111,15 +149,14 @@ export default function ThreadScreen(): ReactElement {
       if (dy < -GIVE_UP_DISTANCE || dx > CLOSE_DISTANCE) GestureStateManager.fail(e.handlerTag);
       else if (dy >= CLOSE_DISTANCE && dy > dx * CLOSE_AXIS_RATIO) GestureStateManager.activate(e.handlerTag);
     },
-    onActivate: () => {
-      if (closing.current) return;
-      closing.current = true;
-      router.back();
-    },
+    onActivate: () => close(),
   });
 
   const loadMore = useCallback(() => {
-    useThreadStore.getState().loadMore();
+    useThreadStore
+      .getState()
+      .loadMore()
+      .catch(e => console.warn('Could not read more of the thread', e));
   }, []);
 
   const renderItem = useCallback(
@@ -129,7 +166,7 @@ export default function ThreadScreen(): ReactElement {
           return (
             <ChapterRow
               chapter={item}
-              paddingTop={chapterGap(listItems, index, insets.top)}
+              paddingTop={chapterGap(listItems, index, barHeight)}
               threadFromTick={isEmpty && index === 0}
             />
           );
@@ -149,10 +186,10 @@ export default function ThreadScreen(): ReactElement {
         case 'stillOpen':
           return <StillOpenRow />;
         case 'forgot':
-          return <ForgotRow onPress={openYesterday} />;
+          return <ForgotRow onPress={openCatchUp} />;
       }
     },
-    [listItems, insets.top, isEmpty, openMemory, openYesterday, photosByCheckin],
+    [listItems, barHeight, isEmpty, openMemory, openCatchUp, photosByCheckin],
   );
 
   return (
@@ -169,13 +206,30 @@ export default function ThreadScreen(): ReactElement {
           onEndReached={loadMore}
           onEndReachedThreshold={1.5}
           ListFooterComponent={reachedEnd && hasHistory ? <EndRow /> : null}
+          ListEmptyComponent={
+            <AppText variant="label" style={{ paddingTop: barHeight + 40, paddingHorizontal: screenPadding }}>
+              Nothing on this part of the thread yet.
+            </AppText>
+          }
           contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
           showsVerticalScrollIndicator={false}
           onScroll={onScroll}
           scrollEventThrottle={16}
         />
       ) : null}
-      <StatusBarFade />
+      <StatusBarFade onLayout={e => setBarHeight(e.nativeEvent.layout.height)}>
+        <TopBar label="Close" onPress={close}>
+          <TextAction label="Look back" onPress={openLookBack} tone="quiet" />
+        </TopBar>
+        {narrowed ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 24, paddingHorizontal: screenPadding, paddingVertical: 10 }}>
+            <AppText variant="label" ink="stone">
+              {[areaName, view.month ? `from ${monthLabel(view.month, clock.today)}` : null].filter(Boolean).join(', ')}
+            </AppText>
+            <TextAction label="Show everything" onPress={showWhole} />
+          </View>
+        ) : null}
+      </StatusBarFade>
     </View>
     </GestureDetector>
   );

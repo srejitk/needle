@@ -14,6 +14,6 @@ describe('StepFrame', () => {
   });
 
   it('puts the title at one fixed offset', () => {
-    expect(TITLE_TOP).toBe(68);
+    expect(TITLE_TOP).toBe(48);
   });
 });

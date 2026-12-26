@@ -1,5 +1,5 @@
 import type { AreaId, Checkin, Effort } from '../db/types';
-import { minutesOf } from './dates';
+import { minutesIntoDay, minutesOf } from './dates';
 
 function remaining(efforts: Effort[], todaysCheckins: Pick<Checkin, 'effortId'>[]): Effort[] {
   const moved = new Set(todaysCheckins.map(c => c.effortId));
@@ -26,10 +26,10 @@ export function pickNowEffort(
   nowMinutes: number,
 ): Effort | null {
   const pending = remaining(efforts, todaysCheckins)
-    .map((effort, index) => ({ effort, index, at: minutesOf(effort.defaultTime) }))
+    .map((effort, index) => ({ effort, index, at: minutesIntoDay(minutesOf(effort.defaultTime)) }))
     .sort((a, b) => a.at - b.at || a.index - b.index);
   if (pending.length === 0) return null;
-  const overdue = pending.find(p => p.at <= nowMinutes);
+  const overdue = pending.find(p => p.at <= minutesIntoDay(nowMinutes));
   return (overdue ?? pending[0]).effort;
 }
 
@@ -44,6 +44,7 @@ export interface NowInput {
   /** Active efforts, sorted by their area's sort order. */
   efforts: Effort[];
   todaysCheckins: Pick<Checkin, 'effortId'>[];
+  /** Clock time, in minutes since midnight. */
   nowMinutes: number;
   /** Any check-in on a day before today. */
   hasAnyCheckinBeforeToday: boolean;
@@ -61,7 +62,7 @@ export type NowState =
   | { kind: 'noEfforts' }
   | { kind: 'allMoved'; headline: string; subline: string; footer: string }
   | { kind: 'letBe'; headline: string; footer: string }
-  | { kind: 'late'; effort: Effort; sentence: string; footer: string }
+  | { kind: 'late'; effort: Effort; sentence: string; footer: string; movedToday: boolean }
   | { kind: 'now'; effort: Effort; framing: NowFraming; sentence: string; hint: string; footer: string };
 
 const COUNT_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
@@ -103,15 +104,16 @@ export function nowState(input: NowInput): NowState {
     };
   }
   if (letBeDate === today) {
-    return { kind: 'letBe', headline: "Today was quiet. That's allowed.", footer };
+    const headline = movedToday > 0 ? "That's enough for today." : "Today was quiet. That's allowed.";
+    return { kind: 'letBe', headline, footer };
   }
 
   const effort = pickNowEffort(efforts, todaysCheckins, nowMinutes);
   if (!effort) return { kind: 'noEfforts' };
   const { floor } = nowSentence(effort);
 
-  if (nowMinutes >= LATE_MINUTES && movedToday === 0) {
-    return { kind: 'late', effort, sentence: floor, footer };
+  if (minutesIntoDay(nowMinutes) >= minutesIntoDay(LATE_MINUTES)) {
+    return { kind: 'late', effort, sentence: floor, footer, movedToday: movedToday > 0 };
   }
 
   const hint = "Tap when it's done";
@@ -153,19 +155,19 @@ export function sortEffortsByArea(efforts: Effort[], areaOrder: readonly AreaId[
     .map(x => x.effort);
 }
 
-export type EffortMark = 'done' | 'active' | 'idle';
+export type EffortMark = 'done' | 'active' | 'idle' | 'unset';
 
-/** Per-area mark for the hairline: moved today, the one on screen, or neither. Areas without an effort stay idle. */
+/** Per-area mark for the hairline: moved today, the one on screen, or neither. An area without an effort yet is 'unset'. */
 export function areaMarks(
   efforts: Effort[],
   todaysCheckins: Pick<Checkin, 'effortId'>[],
   activeEffortId: string | null,
 ): Record<AreaId, EffortMark> {
   const moved = new Set(todaysCheckins.map(c => c.effortId));
-  const marks: Record<AreaId, EffortMark> = { work: 'idle', love: 'idle', health: 'idle', money: 'idle' };
+  const marks: Record<AreaId, EffortMark> = { work: 'unset', love: 'unset', health: 'unset', money: 'unset' };
   for (const e of efforts) {
     if (moved.has(e.id)) marks[e.areaId] = 'done';
-    else if (e.id === activeEffortId) marks[e.areaId] = 'active';
+    else marks[e.areaId] = e.id === activeEffortId ? 'active' : 'idle';
   }
   return marks;
 }

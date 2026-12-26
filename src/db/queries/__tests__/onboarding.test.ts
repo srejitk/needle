@@ -20,7 +20,7 @@ const efforts: EffortInput[] = (['health', 'work', 'love', 'money'] as const).ma
   intent: `${areaId} intent`,
 }));
 
-const result = { workStart: '08:30', workEnd: '17:30', remindersOn: false, efforts };
+const result = { remindersOn: false, efforts };
 
 describe('completeOnboarding', () => {
   it('uses exactly one transaction', async () => {
@@ -33,8 +33,6 @@ describe('completeOnboarding', () => {
     const calls = mockDb.runAsync.mock.calls as [string, unknown[]][];
     const settingCalls = calls.filter(([sql]) => sql.includes('INTO settings'));
     expect(settingCalls.map(([, p]) => p)).toEqual([
-      ['work_start', '08:30'],
-      ['work_end', '17:30'],
       ['reminders_on', '0'],
       ['onboarded', '1'],
     ]);
@@ -52,6 +50,7 @@ describe('completeOnboarding', () => {
       'health intent',
     ]);
     expect(calls.filter(([sql]) => sql.includes('UPDATE efforts SET archived_at'))).toHaveLength(4);
+    expect(mockDb.runAsync).toHaveBeenCalledWith('DELETE FROM settings WHERE key = ?', ['onboarding_draft']);
     expect(calls[calls.length - 1][0]).toContain('INTO settings');
     expect(calls[calls.length - 1][1]).toEqual(['onboarded', '1']);
   });

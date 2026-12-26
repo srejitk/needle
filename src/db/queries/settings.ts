@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS: Settings = {
   remindersOn: true,
   onboarded: false,
   letBeDate: null,
+  theme: 'system',
+  onboardingDraft: null,
 };
 
 const KEYS: Record<keyof Settings, string> = {
@@ -15,7 +17,12 @@ const KEYS: Record<keyof Settings, string> = {
   remindersOn: 'reminders_on',
   onboarded: 'onboarded',
   letBeDate: 'let_be_date',
+  theme: 'theme',
+  onboardingDraft: 'onboarding_draft',
 };
+
+const UPSERT =
+  'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value';
 
 interface SettingRow {
   key: string;
@@ -27,12 +34,19 @@ function rowsToSettings(rows: SettingRow[]): Settings {
   function flag(key: string, fallback: boolean): boolean {
     return map.has(key) ? map.get(key) === '1' : fallback;
   }
+  // Unset hours are stored as an empty value: a missing row would fall back to the default.
+  function hours(key: string, fallback: string | null): string | null {
+    return map.has(key) ? map.get(key) || null : fallback;
+  }
+  const theme = map.get(KEYS.theme);
   return {
-    workStart: map.get(KEYS.workStart) ?? DEFAULT_SETTINGS.workStart,
-    workEnd: map.get(KEYS.workEnd) ?? DEFAULT_SETTINGS.workEnd,
+    workStart: hours(KEYS.workStart, DEFAULT_SETTINGS.workStart),
+    workEnd: hours(KEYS.workEnd, DEFAULT_SETTINGS.workEnd),
     remindersOn: flag(KEYS.remindersOn, DEFAULT_SETTINGS.remindersOn),
     onboarded: flag(KEYS.onboarded, DEFAULT_SETTINGS.onboarded),
     letBeDate: map.get(KEYS.letBeDate) ?? DEFAULT_SETTINGS.letBeDate,
+    theme: theme === 'light' || theme === 'dark' ? theme : 'system',
+    onboardingDraft: map.get(KEYS.onboardingDraft) ?? null,
   };
 }
 
@@ -46,6 +60,10 @@ export async function setSetting<K extends keyof Settings>(
   key: K,
   value: Settings[K],
 ): Promise<void> {
+  if (value === null && (key === 'workStart' || key === 'workEnd')) {
+    await db.runAsync(UPSERT, [KEYS[key], '']);
+    return;
+  }
   if (value === null) {
     await db.runAsync('DELETE FROM settings WHERE key = ?', [KEYS[key]]);
     return;
@@ -56,8 +74,5 @@ export async function setSetting<K extends keyof Settings>(
   } else {
     stored = String(value);
   }
-  await db.runAsync(
-    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-    [KEYS[key], stored],
-  );
+  await db.runAsync(UPSERT, [KEYS[key], stored]);
 }

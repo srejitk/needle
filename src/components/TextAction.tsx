@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { View } from 'react-native';
-import { colors, lineHeights } from '../theme/tokens';
+import { lineHeights } from '../theme/tokens';
+import { useColors } from '../theme/useTheme';
 import { AppText } from './AppText';
 import { PressableFade } from './PressableFade';
 
@@ -34,6 +35,7 @@ export function TextAction({
   accessibilityHint,
   tone = 'default',
 }: Props): ReactElement {
+  const colors = useColors();
   const underlined = tone === 'default' && !disabled;
   const lineHeight = tone === 'default' ? lineHeights.label + UNDERLINE_GAP + UNDERLINE_WIDTH : lineHeights.label;
   const color = tone === 'default' && !disabled ? colors.stone : colors.quiet;
