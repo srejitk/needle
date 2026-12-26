@@ -4,8 +4,10 @@ import {
   deleteCheckin,
   getCheckinById,
   getCheckinsForDate,
+  getEntriesBetween,
   getThreadEntry,
   getThreadPage,
+  getThreadYears,
   hasCheckinsBefore,
   moveCheckinToEffort,
   upsertCheckin,
@@ -34,6 +36,21 @@ describe('checkins queries', () => {
     expect(params.slice(0, 5)).toEqual(['uuid-c', 'e1', '2026-10-19', 'full', 'good']);
     expect(mockDb.getFirstAsync.mock.calls[0][1]).toEqual(['e1', '2026-10-19']);
     expect(result).toMatchObject({ id: 'c1', effortId: 'e1', size: 'full', note: 'good' });
+  });
+
+  it('getEntriesBetween takes in the first date and leaves out the last, oldest first', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([{ ...row, area_id: 'love', area_name: 'Love' }]);
+    const found = await getEntriesBetween(mockDb as any, '2026-01-01', '2027-01-01');
+    const [sql, params] = mockDb.getAllAsync.mock.calls[0];
+    expect(sql).toContain('c.log_date >= ? AND c.log_date < ?');
+    expect(sql).toContain('ORDER BY c.log_date ASC');
+    expect(params).toEqual(['2026-01-01', '2027-01-01']);
+    expect(found[0]).toMatchObject({ id: 'c1', areaId: 'love', areaName: 'Love' });
+  });
+
+  it('getThreadYears reads years as numbers', async () => {
+    mockDb.getAllAsync.mockResolvedValueOnce([{ year: '2026', days: 40 }]);
+    expect(await getThreadYears(mockDb as any)).toEqual([{ year: 2026, days: 40 }]);
   });
 
   it('deleteCheckin deletes by id', async () => {

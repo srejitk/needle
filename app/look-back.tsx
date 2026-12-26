@@ -9,7 +9,7 @@ import { TextAction } from '../src/components/TextAction';
 import { TopBar } from '../src/components/TopBar';
 import { TroubleLine } from '../src/components/TroubleLine';
 import { getDB } from '../src/db/client';
-import { getThreadMonths } from '../src/db/queries/checkins';
+import { getThreadMonths, getThreadYears } from '../src/db/queries/checkins';
 import type { AreaId } from '../src/db/types';
 import { useClock } from '../src/hooks/useClock';
 import { monthLabel } from '../src/logic/thread';
@@ -28,6 +28,7 @@ export default function LookBackScreen(): ReactElement {
   const setView = useThreadStore(s => s.setView);
   const [areaId, setAreaId] = useState<AreaId | null>(() => useThreadStore.getState().view.areaId);
   const [months, setMonths] = useState<string[]>([]);
+  const [years, setYears] = useState<number[]>([]);
   const [trouble, setTrouble] = useState<string | null>(null);
   const leaving = useRef(false);
 
@@ -46,6 +47,18 @@ export default function LookBackScreen(): ReactElement {
     };
   }, [areaId]);
 
+  useEffect(() => {
+    let cancelled = false;
+    getThreadYears(getDB())
+      .then(found => {
+        if (!cancelled) setYears(found.map(y => y.year));
+      })
+      .catch(e => console.warn('Could not read the years', e));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const close = (): void => {
     if (leaving.current) return;
     leaving.current = true;
@@ -61,6 +74,13 @@ export default function LookBackScreen(): ReactElement {
         console.warn('Could not open that part of the thread', e);
         setTrouble("That part didn't open. Try again.");
       });
+  };
+
+  const openYear = (year: number): void => {
+    if (leaving.current) return;
+    leaving.current = true;
+    // In this screen's place, so closing the year lands back on the thread.
+    router.replace(`/year/${year}` as Href);
   };
 
   const chooseDay = (): void => {
@@ -92,6 +112,21 @@ export default function LookBackScreen(): ReactElement {
         showsVerticalScrollIndicator={false}
       >
         <AppText variant="display">Look back</AppText>
+        {years.length > 0 ? (
+          <View style={{ paddingTop: 28 }}>
+            {years.map(year => (
+              <PressableFade
+                key={year}
+                onPress={() => openYear(year)}
+                accessibilityRole="button"
+                accessibilityHint="Opens the year as a carousel"
+                style={{ minHeight: 52, justifyContent: 'center' }}
+              >
+                <AppText variant="lead">{`Your ${year}`}</AppText>
+              </PressableFade>
+            ))}
+          </View>
+        ) : null}
         <View accessibilityRole="radiogroup" style={{ paddingTop: 40, gap: 21 }}>
           <ChoiceRow selected={areaId === null} onPress={() => setAreaId(null)}>
             Everything

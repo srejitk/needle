@@ -68,6 +68,18 @@ const dark: Palette = {
   money: '#CFB27C',
 };
 
+/** `color` laid over `base` at `amount` (0 to 1), as an opaque colour. Both are '#RRGGBB'. */
+export function tint(color: string, base: string, amount: number): string {
+  const channel = (hex: string, at: number): number => parseInt(hex.slice(at, at + 2), 16);
+  return `#${[1, 3, 5]
+    .map(at => Math.round(channel(base, at) + (channel(color, at) - channel(base, at)) * amount))
+    .map(n => n.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/** How strongly an area colours its card. Stone text stays above 4.5:1 on all of them. */
+export const CARD_TINT = 0.26;
+
 export type Scheme = 'light' | 'dark';
 
 export const palettes: Record<Scheme, Palette> = { light, dark };
@@ -82,11 +94,13 @@ export const fontFamilies = {
 } as const;
 
 export type TextVariant =
+  | 'year'
   | 'figure'
   | 'display'
   | 'title'
   | 'lead'
   | 'body'
+  | 'quote'
   | 'small'
   | 'smallItalic'
   | 'label'
@@ -97,6 +111,8 @@ export type TextVariant =
  * AppText; sizes, line heights and tracking come from here, and the colour from `variantInk`.
  */
 export const typeScale: Record<TextVariant, TextStyle> = {
+  // The year, on the first page of its carousel.
+  year: { fontFamily: fontFamilies.display, fontSize: 104, lineHeight: 112, letterSpacing: -3 },
   // Big times.
   figure: { fontFamily: fontFamilies.display, fontSize: 44, lineHeight: 56, letterSpacing: -0.44 },
   // Screen headlines.
@@ -105,6 +121,8 @@ export const typeScale: Record<TextVariant, TextStyle> = {
   title: { fontFamily: fontFamilies.display, fontSize: 28, lineHeight: 38, letterSpacing: -0.28 },
   lead: { fontFamily: fontFamilies.display, fontSize: 22, lineHeight: 30 },
   body: { fontFamily: fontFamilies.display, fontSize: 19, lineHeight: 27 },
+  // A person's own words, set loose from any card.
+  quote: { fontFamily: fontFamilies.displayItalic, fontSize: 25, lineHeight: 34 },
   // Hints and quiet notes.
   small: { fontFamily: fontFamilies.displayRegular, fontSize: 16, lineHeight: 24 },
   smallItalic: { fontFamily: fontFamilies.displayItalic, fontSize: 16, lineHeight: 24 },
@@ -115,11 +133,13 @@ export const typeScale: Record<TextVariant, TextStyle> = {
 
 /** The colour each variant is set in. */
 export const variantInk: Record<TextVariant, 'stone' | 'quiet'> = {
+  year: 'stone',
   figure: 'stone',
   display: 'stone',
   title: 'stone',
   lead: 'stone',
   body: 'stone',
+  quote: 'stone',
   small: 'quiet',
   smallItalic: 'quiet',
   label: 'quiet',
@@ -128,11 +148,13 @@ export const variantInk: Record<TextVariant, 'stone' | 'quiet'> = {
 
 /** Line heights as numbers, for layout tuned against a line (offsets, negative margins). */
 export const lineHeights = {
+  year: 112,
   figure: 56,
   display: 44,
   title: 38,
   lead: 30,
   body: 27,
+  quote: 34,
   small: 24,
   smallItalic: 24,
   label: 20,

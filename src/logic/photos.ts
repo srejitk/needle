@@ -1,4 +1,5 @@
-import type { Photo } from '../db/types';
+import type { DayPhoto, Photo } from '../db/types';
+import { hash } from './hash';
 
 /** Longest side of the stored print, in pixels. */
 export const PRINT_MAX_SIDE = 1600;
@@ -6,6 +7,8 @@ export const PRINT_MAX_SIDE = 1600;
 export const THUMB_MAX_SIDE = 400;
 /** Most photos on one check-in. */
 export const MAX_PHOTOS = 3;
+/** Most photos kept with a day itself. */
+export const MAX_DAY_PHOTOS = 6;
 /** Largest tilt of a print on the thread, in degrees. */
 export const MAX_TILT = 2.5;
 
@@ -33,13 +36,8 @@ export function photoFileNames(photoId: string): PhotoFileNames {
 
 /** A small deterministic tilt for a photo, between -MAX_TILT and +MAX_TILT degrees, in steps of a tenth. */
 export function tiltFor(photoId: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < photoId.length; i += 1) {
-    h ^= photoId.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
   const steps = MAX_TILT * 10 * 2 + 1;
-  return (((h >>> 0) % steps) - MAX_TILT * 10) / 10;
+  return ((hash(photoId) % steps) - MAX_TILT * 10) / 10;
 }
 
 /** How many photos are not shown beside the first one. */
@@ -70,5 +68,12 @@ export function groupByCheckin(photos: Photo[]): Record<string, Photo[]> {
   for (const photo of photos) {
     (grouped[photo.checkinId] ??= []).push(photo);
   }
+  return grouped;
+}
+
+/** Groups photos by the day they are kept with, keeping their order. */
+export function groupByDay(photos: DayPhoto[]): Record<string, DayPhoto[]> {
+  const grouped: Record<string, DayPhoto[]> = {};
+  for (const photo of photos) (grouped[photo.logDate] ??= []).push(photo);
   return grouped;
 }

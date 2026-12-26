@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import type { Photo, ThreadEntry } from '../db/types';
+import type { Photo, PhotoFile, ThreadEntry } from '../db/types';
 import { useThreadTextWidth } from '../hooks/useThreadTextWidth';
 import { extraCount, tiltFor } from '../logic/photos';
 import { entryText, type ChapterItem, type NoteItem } from '../logic/thread';
@@ -90,7 +90,44 @@ export function ChapterRow({ chapter, paddingTop, threadFromTick = false, onPres
   );
 }
 
-/** The person's own words for a day, above its knots. They tie none of their own. */
+const PRINT_WIDTH = 132;
+const PRINT_HEIGHT = 96;
+const PRINT_BORDER = 6;
+const PRINT_GAP = 14;
+
+/** The first of some photos as a small print, and how many more there are. */
+function HungPrint({ photos }: { photos: PhotoFile[] }): ReactElement {
+  const [first] = photos;
+  const extra = extraCount(photos.length);
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 18,
+        paddingTop: PRINT_GAP,
+        paddingBottom: 4,
+        paddingLeft: THREAD_TEXT_X + 4,
+      }}
+    >
+      <Print
+        fileName={first.thumbName}
+        width={PRINT_WIDTH}
+        height={PRINT_HEIGHT}
+        border={PRINT_BORDER}
+        radius={2}
+        tilt={tiltFor(first.id)}
+      />
+      {extra > 0 ? <AppText variant="caption">{`+${extra}`}</AppText> : null}
+    </View>
+  );
+}
+
+function photosLabel(count: number): string {
+  return count === 0 ? '' : count === 1 ? 'a photo' : `${count} photos`;
+}
+
+/** A day's own words and photos, above its knots. They tie none of their own. */
 export function NoteRow({ note, onPress }: { note: NoteItem; onPress: (day: string) => void }): ReactElement {
   const textWidth = useThreadTextWidth();
   return (
@@ -99,13 +136,20 @@ export function NoteRow({ note, onPress }: { note: NoteItem; onPress: (day: stri
         <PressableFade
           onPress={() => onPress(note.day)}
           accessibilityRole="button"
-          accessibilityLabel={note.text}
-          accessibilityHint="Opens this day"
-          style={{ paddingTop: 22, paddingLeft: THREAD_TEXT_X, width: THREAD_TEXT_X + textWidth }}
+          accessibilityLabel={[note.text, photosLabel(note.photos.length)].filter(Boolean).join(', with ')}
+          accessibilityHint="Opens what you kept that day"
+          style={{ paddingTop: 22 }}
         >
-          <AppText variant="smallItalic" ink="stone">
-            {note.text}
-          </AppText>
+          {note.text ? (
+            <AppText
+              variant="smallItalic"
+              ink="stone"
+              style={{ paddingLeft: THREAD_TEXT_X, width: THREAD_TEXT_X + textWidth }}
+            >
+              {note.text}
+            </AppText>
+          ) : null}
+          {note.photos.length > 0 ? <HungPrint photos={note.photos} /> : null}
         </PressableFade>
       </ThreadFrame>
     </FadeRow>
@@ -123,21 +167,14 @@ interface EntryRowProps {
 const GLYPH_SIZE = 18;
 // Middle of the text block: the area label, the gap and the first entry line, less 1dp.
 const GLYPH_CENTER = (lineHeights.label + 3 + lineHeights.body) / 2 - 1;
-const PRINT_WIDTH = 132;
-const PRINT_HEIGHT = 96;
-const PRINT_BORDER = 6;
-const PRINT_GAP = 14;
 
 function entryLabel(areaName: string, text: string, photoCount: number): string {
-  const photos = photoCount === 0 ? '' : photoCount === 1 ? ', with a photo' : `, with ${photoCount} photos`;
-  return `${areaName}: ${text}${photos}`;
+  return [`${areaName}: ${text}`, photosLabel(photoCount)].filter(Boolean).join(', with ');
 }
 
 export function EntryRow({ entry, photos, paddingTop, onPress }: EntryRowProps): ReactElement {
   const textWidth = useThreadTextWidth();
   const text = entryText(entry);
-  const first = photos?.[0];
-  const extra = extraCount(photos?.length ?? 0);
   return (
     <FadeRow>
       <ThreadFrame seed={entry.id} knotY={paddingTop + GLYPH_CENTER}>
@@ -159,28 +196,7 @@ export function EntryRow({ entry, photos, paddingTop, onPress }: EntryRowProps):
               <AppText variant="label">{entry.areaName}</AppText>
               <AppText variant="body">{text}</AppText>
             </View>
-            {first ? (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 18,
-                  paddingTop: PRINT_GAP,
-                  paddingBottom: 4,
-                  paddingLeft: THREAD_TEXT_X + 4,
-                }}
-              >
-                <Print
-                  fileName={first.thumbName}
-                  width={PRINT_WIDTH}
-                  height={PRINT_HEIGHT}
-                  border={PRINT_BORDER}
-                  radius={2}
-                  tilt={tiltFor(first.id)}
-                />
-                {extra > 0 ? <AppText variant="caption">{`+${extra}`}</AppText> : null}
-              </View>
-            ) : null}
+            {photos && photos.length > 0 ? <HungPrint photos={photos} /> : null}
           </PressableFade>
           {/* Outside the pressable, so the thread never shows through the glyph while pressed. */}
           <View
@@ -257,6 +273,28 @@ export function ForgotRow({ onPress }: { onPress: () => void }): ReactElement {
       <ThreadFrame seed="forgot">
         <View style={{ paddingTop: 18, paddingLeft: THREAD_TEXT_X }}>
           <TextAction label="Forgot one? Add it" onPress={onPress} tone="quiet" />
+        </View>
+      </ThreadFrame>
+    </FadeRow>
+  );
+}
+
+interface YearRowProps {
+  year: number;
+  paddingTop: number;
+  onPress: (year: number) => void;
+}
+
+/** Around New Year, the way into the year's carousel, above everything else. */
+export function YearRow({ year, paddingTop, onPress }: YearRowProps): ReactElement {
+  return (
+    <FadeRow>
+      <ThreadFrame seed={`year:${year}`} top={paddingTop}>
+        <View style={{ paddingTop, paddingLeft: THREAD_TEXT_X, paddingRight: 8 }}>
+          <AppText variant="lead">{`Your ${year}, in moments`}</AppText>
+          <View style={{ paddingTop: 10 }}>
+            <TextAction label="Look through it" onPress={() => onPress(year)} accessibilityHint="Opens the year as a carousel" />
+          </View>
         </View>
       </ThreadFrame>
     </FadeRow>

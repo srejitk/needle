@@ -1,12 +1,15 @@
 import type { Photo, ThreadEntry } from '../../db/types';
 import { getThreadPage } from '../../db/queries/checkins';
-import { getThreadNotes, setDayNote } from '../../db/queries/dayNotes';
+import { getThreadNotes } from '../../db/queries/dayNotes';
 import { getPhotosForCheckins } from '../../db/queries/photos';
+import { keepDay } from '../keepDay';
 import { PAGE_DAYS, useThreadStore } from '../useThreadStore';
 
 jest.mock('../../db/client', () => ({ getDB: () => ({}) }));
 jest.mock('../../db/queries/checkins', () => ({ getThreadPage: jest.fn() }));
-jest.mock('../../db/queries/dayNotes', () => ({ getThreadNotes: jest.fn(async () => ({})), setDayNote: jest.fn() }));
+jest.mock('../../db/queries/dayNotes', () => ({ getThreadNotes: jest.fn(async () => ({})) }));
+jest.mock('../../db/queries/dayPhotos', () => ({ getThreadDayPhotos: jest.fn(async () => []) }));
+jest.mock('../keepDay', () => ({ keepDay: jest.fn(async () => []) }));
 jest.mock('../../db/queries/photos', () => ({ getPhotosForCheckins: jest.fn(async () => []) }));
 jest.mock('../../logic/dates', () => ({
   ...jest.requireActual('../../logic/dates'),
@@ -31,7 +34,7 @@ function days(count: number, from = 19): string[] {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useThreadStore.setState({ view: { areaId: null, month: null }, entries: [], photosByCheckin: {}, notes: {}, oldestLoaded: null, reachedEnd: false, loaded: false });
+  useThreadStore.setState({ view: { areaId: null, month: null }, entries: [], photosByCheckin: {}, notes: {}, dayPhotos: {}, oldestLoaded: null, reachedEnd: false, loaded: false });
 });
 
 describe('useThreadStore', () => {
@@ -154,11 +157,11 @@ describe('useThreadStore', () => {
     expect(mockNotes).not.toHaveBeenCalled();
   });
 
-  it('keepNote saves, and a failed reload is not a failed save', async () => {
+  it('keepDay saves, and a failed reload is not a failed save', async () => {
     jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
     useThreadStore.setState({ loaded: true });
     mockPage.mockRejectedValueOnce(new Error('busy'));
-    await useThreadStore.getState().keepNote('2020-01-01', 'Snow.');
-    expect(setDayNote).toHaveBeenCalledWith({}, '2020-01-01', 'Snow.');
+    await useThreadStore.getState().keepDay('2020-01-01', 'Snow.', null);
+    expect(keepDay).toHaveBeenCalledWith({}, '2020-01-01', 'Snow.', null);
   });
 });

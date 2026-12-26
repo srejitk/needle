@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../src/components/AppText';
 import { AreaLabel } from '../../src/components/AreaLabel';
-import { DayNoteField } from '../../src/components/DayNoteField';
+import { KeepDayField } from '../../src/components/KeepDayField';
 import { PressableFade } from '../../src/components/PressableFade';
 import { Screen } from '../../src/components/Screen';
 import { TextAction } from '../../src/components/TextAction';
@@ -13,8 +13,9 @@ import { TroubleLine } from '../../src/components/TroubleLine';
 import { getDB } from '../../src/db/client';
 import { getDayEntries } from '../../src/db/queries/checkins';
 import { getDayNote } from '../../src/db/queries/dayNotes';
+import { getDayPhotos } from '../../src/db/queries/dayPhotos';
 import { getPhotosForCheckins } from '../../src/db/queries/photos';
-import type { ThreadEntry } from '../../src/db/types';
+import type { DayPhoto, ThreadEntry } from '../../src/db/types';
 import { useClock } from '../../src/hooks/useClock';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
 import { formatDayLabel, nextDay, parseLogDate, previousDay } from '../../src/logic/dates';
@@ -35,14 +36,20 @@ interface Day {
   /** How many photos each check-in has, by its id. */
   photoCounts: Record<string, number>;
   note: string | null;
+  /** Kept with the day itself. */
+  photos: DayPhoto[];
 }
 
 async function readDay(date: string): Promise<Day> {
   const db = getDB();
-  const [entries, note] = await Promise.all([getDayEntries(db, date), getDayNote(db, date)]);
+  const [entries, note, dayPhotos] = await Promise.all([
+    getDayEntries(db, date),
+    getDayNote(db, date),
+    getDayPhotos(db, date),
+  ]);
   const photos = groupByCheckin(await getPhotosForCheckins(db, entries.map(e => e.id)));
   const photoCounts = Object.fromEntries(Object.entries(photos).map(([id, list]) => [id, list.length]));
-  return { date, entries, photoCounts, note };
+  return { date, entries, photoCounts, note, photos: dayPhotos };
 }
 
 /** One day, however long ago: change what is on it, add what is missing, or write something down. */
@@ -205,7 +212,7 @@ export default function DayScreen(): ReactElement {
               </View>
             ) : null}
             <View style={{ paddingTop: 48 }}>
-              <DayNoteField key={date} logDate={date} stored={day.note} />
+              <KeepDayField key={date} logDate={date} stored={day} />
             </View>
           </>
         ) : null}

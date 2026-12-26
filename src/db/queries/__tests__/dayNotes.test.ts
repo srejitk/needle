@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { MIGRATIONS } from '../../migrations';
-import { getDayEntries, getThreadMonths, getThreadPage } from '../checkins';
-import { getDayNote, getThreadNotes, setDayNote } from '../dayNotes';
+import { getDayEntries, getEntriesBetween, getThreadMonths, getThreadPage, getThreadYears } from '../checkins';
+import { getDayNote, getNotesBetween, getThreadNotes, setDayNote } from '../dayNotes';
 
 // Node's own SQLite; the project carries no Node types.
 const { DatabaseSync } = jest.requireActual('node:sqlite');
@@ -56,5 +56,20 @@ describe('day notes', () => {
 
   it('getDayEntries reads one day in the order it was kept', async () => {
     expect((await getDayEntries(openDb(), '2026-10-18')).map(e => e.id)).toEqual(['c2', 'c1']);
+  });
+
+  it('reads a stretch of the year without the date it stops before', async () => {
+    const db = openDb();
+    await setDayNote(db, '2026-08-02', 'Moved house.');
+    await setDayNote(db, '2026-10-18', 'Rain.');
+    expect(await getNotesBetween(db, '2026-08-02', '2026-10-18')).toEqual({ '2026-08-02': 'Moved house.' });
+    expect((await getEntriesBetween(db, '2026-08-02', '2026-10-18')).map(e => e.id)).toEqual(['c3']);
+  });
+
+  it('getThreadYears counts days with either a check-in or words, once each', async () => {
+    const db = openDb();
+    await setDayNote(db, '2026-10-18', 'Rain.');
+    await setDayNote(db, '2025-12-31', 'Fireworks from the roof.');
+    expect(await getThreadYears(db)).toEqual([{ year: 2026, days: 2 }, { year: 2025, days: 1 }]);
   });
 });

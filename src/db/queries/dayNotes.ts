@@ -33,3 +33,16 @@ export async function getThreadNotes(
   );
   return Object.fromEntries(rows.map(r => [r.log_date, r.note]));
 }
+
+/** The words of every day from `fromDate` up to, not including, `beforeDate`, by day. */
+export async function getNotesBetween(
+  db: SQLiteDatabase,
+  fromDate: string,
+  beforeDate: string,
+): Promise<Record<string, string>> {
+  const rows = await db.getAllAsync<{ log_date: string; note: string }>(
+    'SELECT log_date, note FROM day_notes WHERE log_date >= ? AND log_date < ?',
+    [fromDate, beforeDate],
+  );
+  return Object.fromEntries(rows.map(r => [r.log_date, r.note]));
+}
