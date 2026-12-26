@@ -22,7 +22,7 @@ const NOTES: Record<AreaId, string[]> = {
     'Stretched while the kettle boiled.',
   ],
   love: [
-    'Called Anu on the walk to the station.',
+    'Called Mira on the walk to the station.',
     'Dinner at Toit. Phones stayed in the bag.',
     'A short message, and a long reply.',
   ],

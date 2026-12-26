@@ -125,7 +125,7 @@ describe('planSave', () => {
 
   it('creates when the area has no effort', () => {
     const plan = planSave('love', null, {
-      intent: ' Time with Anu ',
+      intent: ' Time with Mira ',
       good: '',
       ordinary: '',
       floor: 'Send a heart',
@@ -139,7 +139,7 @@ describe('planSave', () => {
         smallText: 'Send a heart',
         smallestText: 'Send a heart',
         defaultTime: '13:00',
-        intent: 'Time with Anu',
+        intent: 'Time with Mira',
       },
     });
   });

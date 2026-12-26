@@ -58,7 +58,7 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 ## 4. App logic worth pinning down
 
 - **Which sentence does Now show?** The next effort, by default time, that hasn't moved today. If its time has passed, it stays the "now" one until moved. If all four moved: a quiet "All four moved today." state.
-- **Floor framing.** The Now sentence leads with Smallest ("Send Anu a thoughtful text — or call, if you have ten minutes"). After a blank day, the next morning stays exactly as calm. No catch-up, no guilt copy.
+- **Floor framing.** The Now sentence leads with Smallest ("Send Mira a thoughtful text — or call, if you have ten minutes"). After a blank day, the next morning stays exactly as calm. No catch-up, no guilt copy.
 - **Suggested size** in check-in: default Small. Later this could learn from your recent sizes.
 - **Work hours** only shape reminders (no Love nudge mid-meeting unless its time is set there) and the faint band on the thread.
 - **Reminders:** one per effort at its default time, cancelled for the day once that effort moves. One channel ("Gentle nudges"), no sound by default.
