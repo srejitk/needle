@@ -1,6 +1,7 @@
 import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { AUTO_COPY_KEY } from '../db/queries/settings';
 import { todayString } from '../logic/dates';
 import { PHOTOS_DIR } from '../photos/photoUri';
 import {
@@ -14,6 +15,7 @@ import {
   type Manifest,
   type Row,
 } from './manifest';
+import { oneAtATime } from './oneAtATime';
 import { ZipWriter, readZipEntries, readZipEntry, type ByteSource } from './zip';
 
 const WORK_DIR = 'backup';
@@ -32,16 +34,25 @@ async function readTables(db: SQLiteDatabase): Promise<Manifest> {
   for (const table of TABLE_NAMES) {
     manifest[table] = await db.getAllAsync<Row>(`SELECT ${Object.keys(TABLES[table]).join(', ')} FROM ${table}`);
   }
+  // Which folder this phone copies to means nothing on another one.
+  manifest.settings = manifest.settings.filter(row => row.key !== AUTO_COPY_KEY);
   return manifest;
 }
 
-/** Writes everything into one zip and hands it to the share sheet, to save wherever they like. */
-export async function exportBackup(db: SQLiteDatabase): Promise<void> {
-  const file = new File(workFolder(), `needle-${todayString()}.zip`);
-  file.create();
+/** Whether there is anything a copy would keep. */
+export async function hasAnythingKept(db: SQLiteDatabase): Promise<boolean> {
+  const row = await db.getFirstAsync<{ found: number }>(
+    `SELECT EXISTS (SELECT 1 FROM checkins) OR EXISTS (SELECT 1 FROM day_notes)
+       OR EXISTS (SELECT 1 FROM day_photos) AS found`,
+  );
+  return row?.found === 1;
+}
+
+/** Writes everything into `file`, which must exist and be empty. */
+export async function writeBackup(db: SQLiteDatabase, file: File): Promise<void> {
   const handle = file.open(FileMode.WriteOnly);
   try {
-    const zip = new ZipWriter({ write: bytes => handle.writeBytes(bytes) });
+    const zip = new ZipWriter({ write: async bytes => handle.writeBytes(bytes) });
     const manifest = await readTables(db);
     await zip.add(MANIFEST_NAME, new TextEncoder().encode(JSON.stringify(manifest)));
     for (const name of photoFiles(manifest)) {
@@ -53,6 +64,13 @@ export async function exportBackup(db: SQLiteDatabase): Promise<void> {
   } finally {
     handle.close();
   }
+}
+
+/** Writes everything into one zip and hands it to the share sheet, to save wherever they like. */
+export async function exportBackup(db: SQLiteDatabase): Promise<void> {
+  const file = new File(workFolder(), `needle-${todayString()}.zip`);
+  file.create();
+  await oneAtATime(() => writeBackup(db, file));
   await Sharing.shareAsync(file.uri, { mimeType: 'application/zip', dialogTitle: 'Save your thread' });
 }
 
@@ -76,11 +94,15 @@ function sourceOf(handle: FileHandle): ByteSource {
 
 async function writeTables(db: SQLiteDatabase, manifest: Manifest): Promise<void> {
   await db.withTransactionAsync(async () => {
-    for (const table of [...TABLE_NAMES].reverse()) await db.runAsync(`DELETE FROM ${table}`);
+    for (const table of [...TABLE_NAMES].reverse()) {
+      if (table === 'settings') await db.runAsync('DELETE FROM settings WHERE key <> ?', [AUTO_COPY_KEY]);
+      else await db.runAsync(`DELETE FROM ${table}`);
+    }
     for (const table of TABLE_NAMES) {
       const columns = Object.keys(TABLES[table]);
       const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
-      for (const row of manifest[table]) await db.runAsync(sql, columns.map(c => row[c]));
+      const rows = manifest[table].filter(row => table !== 'settings' || row.key !== AUTO_COPY_KEY);
+      for (const row of rows) await db.runAsync(sql, columns.map(c => row[c]));
     }
   });
 }
@@ -124,7 +146,7 @@ export async function openBackup(): Promise<ReadyBackup | null> {
       return {
         moments: manifest.checkins.length,
         discard,
-        restore: async db => {
+        restore: db => oneAtATime(async () => {
           const photos = new Directory(Paths.document, PHOTOS_DIR);
           if (!photos.exists) photos.create({ intermediates: true });
           const before = photos.list().map(f => f.name);
@@ -134,7 +156,7 @@ export async function openBackup(): Promise<ReadyBackup | null> {
           const wanted = new Set(photoFiles(manifest));
           for (const name of before) if (!wanted.has(name)) new File(photos, name).delete();
           discard();
-        },
+        }),
       };
     } finally {
       handle.close();

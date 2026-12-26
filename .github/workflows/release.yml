@@ -45,6 +45,9 @@ jobs:
           if [ -n "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")" ]; then
             echo "::error::$TAG is already released. Raise the version in package.json first."; exit 1
           fi
+          if [ ! -s "docs/releases/$TAG.md" ]; then
+            echo "::error::Write docs/releases/$TAG.md first. It is what people read before they update."; exit 1
+          fi
 
       - uses: actions/setup-node@v7
         with:
@@ -117,5 +120,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/releases/v$VERSION.md?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > notes.md
           gh release create "v$VERSION" "needle-$VERSION.apk" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Needle $VERSION" --generate-notes
+            --target "$GITHUB_SHA" --title "Needle $VERSION" --notes-file notes.md

@@ -21,6 +21,7 @@ describe('settings queries', () => {
       letBeDate: '2026-10-20',
       theme: 'system',
       onboardingDraft: null,
+      autoCopy: null,
     });
   });
 
@@ -34,6 +35,7 @@ describe('settings queries', () => {
       letBeDate: null,
       theme: 'system',
       onboardingDraft: null,
+      autoCopy: null,
     });
   });
 

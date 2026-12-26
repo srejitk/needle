@@ -63,3 +63,20 @@ describe('previousDay', () => {
     expect(nextDay('2026-12-31')).toBe('2027-01-01');
   });
 });
+
+// CI runs this in zones where the clocks change, so some of these days are 23 or 25 hours long.
+it('steps through every day of a year without skipping or repeating one', () => {
+  const seen = new Set<string>();
+  let day = '2026-01-01';
+  while (day !== '2027-01-01') {
+    seen.add(day);
+    const next = nextDay(day);
+    expect(previousDay(next)).toBe(day);
+    expect(toLogDate(parseLogDate(day))).toBe(day);
+    const at = parseLogDate(day);
+    at.setHours(12);
+    expect(todayString(at)).toBe(day);
+    day = next;
+  }
+  expect(seen.size).toBe(365);
+});

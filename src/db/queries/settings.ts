@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: Settings = {
   letBeDate: null,
   theme: 'system',
   onboardingDraft: null,
+  autoCopy: null,
 };
 
 const KEYS: Record<keyof Settings, string> = {
@@ -19,7 +20,11 @@ const KEYS: Record<keyof Settings, string> = {
   letBeDate: 'let_be_date',
   theme: 'theme',
   onboardingDraft: 'onboarding_draft',
+  autoCopy: 'auto_copy',
 };
+
+/** The one setting that is about this phone, so copies leave it out. */
+export const AUTO_COPY_KEY = KEYS.autoCopy;
 
 const UPSERT =
   'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value';
@@ -47,6 +52,7 @@ function rowsToSettings(rows: SettingRow[]): Settings {
     letBeDate: map.get(KEYS.letBeDate) ?? DEFAULT_SETTINGS.letBeDate,
     theme: theme === 'light' || theme === 'dark' ? theme : 'system',
     onboardingDraft: map.get(KEYS.onboardingDraft) ?? null,
+    autoCopy: map.get(KEYS.autoCopy) ?? null,
   };
 }
 

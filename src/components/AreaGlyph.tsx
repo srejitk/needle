@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import Svg, { Circle, Path, Rect, type PathProps } from 'react-native-svg';
 import type { AreaId } from '../db/types';
 import { useColors } from '../theme/useTheme';
+import { LEAF } from './glyphShapes';
 
 export type GlyphVariant = 'filled' | 'outline' | 'active' | 'faint';
 
@@ -10,8 +11,6 @@ interface Props {
   size?: number;
   variant?: GlyphVariant;
 }
-
-const LEAF = 'M3 15 C2.5 8 7 3 15 3 C15 11 11 15.5 3 15Z';
 
 /** An area's shape alone, on the 18x18 grid used in the Paper designs. For drawing inside another Svg. */
 export function GlyphShape({ area, paint }: { area: AreaId; paint: Pick<PathProps, 'fill' | 'stroke' | 'strokeWidth' | 'strokeLinejoin'> }): ReactElement {

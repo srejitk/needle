@@ -27,4 +27,12 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      # UTC is the runner's own zone, and hides most mistakes with dates. Chatham is 13 h 45 ahead,
+      # so its day has already turned. Santiago is behind, and its clocks change at midnight.
       - run: npm test -- --ci
+      - run: npm test -- --ci
+        env:
+          TZ: Pacific/Chatham
+      - run: npm test -- --ci
+        env:
+          TZ: America/Santiago

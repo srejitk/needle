@@ -50,6 +50,29 @@
           "icon": "./assets/images/notification-icon.png",
           "color": "#6C8A71"
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/fraunces/300Light/Fraunces_300Light.ttf",
+            "./node_modules/@expo-google-fonts/inter-tight/400Regular/InterTight_400Regular.ttf"
+          ],
+          "widgets": [
+            {
+              "name": "NowWidget",
+              "label": "Right now",
+              "description": "The next small thing to move, and how today stands.",
+              "minWidth": "180dp",
+              "minHeight": "80dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/images/widget-preview.png",
+              "updatePeriodMillis": 3600000
+            }
+          ]
+        }
       ]
     ],
     "experiments": {
