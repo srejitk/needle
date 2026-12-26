@@ -14,7 +14,7 @@ Paper file: "Needle — Concepts (Android)" — pages R2 · D Just this, R2 · E
 | Efforts | *not designed yet* | Set the one effort per area: three sizes + default time. |
 | Settings | *not designed yet* | Work hours, reminders on/off, export/import. |
 
-Out of v1: one-off tasks, evening reflection, widget, cloud sync, desktop.
+Out of v1: one-off tasks, evening reflection, cloud sync, desktop. The widget was on this list, and came in with 0.8.0 (section 8).
 
 ## 2. Stack decision
 
@@ -73,7 +73,8 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 6. **Photos:** pick → resize → store → print on thread → memory view.
 7. **Reminders + motion polish:** notifications, thread draw-in, fades.
 8. **Backup:** Auto Backup rules for the DB + Export/Import zip.
-9. (Later) widget, camera capture, one-off tasks, evening reflection.
+9. **Weekly copies and the widget:** see section 8.
+10. (Later) camera capture, one-off tasks, evening reflection.
 
 ## 6. Still to design before or while building
 
@@ -115,3 +116,21 @@ Reference: [amie.so/calendar](https://amie.so/calendar). A first version copied 
 - **The last page is a picture of the year**: a knot for everything that moved, none of the person's words or photos. A thread that has only begun is drawn in weeks, larger. It is shared as a PNG drawn by react-native-svg, so there is no screenshot module.
 - **Ways in**: Look back lists every year, always. The thread offers the ending year at its top in December and January, once the year has three days on it.
 - **A day can hold up to six photos of its own** (`day_photos`), beside its words, tied to no check-in. Backups are format 3 because of them; older copies still restore. `/kept/[date]` shows a day's words and photos large, as `/memory` does for a check-in.
+
+## 8. Weekly copies and the widget (0.8.0)
+
+**Weekly copies**
+
+- Made when Needle is opened and a week has passed, about eight seconds in. Not in the background: Android may put that off for days, and someone who hasn't opened Needle has nothing new to copy.
+- The person picks the folder through Android's own picker, so no storage permission is needed and a synced folder works.
+- The three newest stay. Needle only deletes files on its own list, never whatever else is in the folder.
+- An empty Needle never makes a copy, so a fresh install can't push out full ones.
+- A failure is tried again at the next opening and shown in Settings. The folder choice stays out of the copies, because it means nothing on another phone.
+
+**Widget**
+
+- `react-native-android-widget` rather than `expo-widgets`: it can run our code in the background, so a new day shows without opening Needle.
+- It asks `nowState`, the same function as the Now screen, so the two never disagree.
+- It draws a picture, not live text, so `fitWidget` picks the wording and size before drawing. When space is short, the marks go first, then the area's name, then the longer sentence. Screen readers always hear the area.
+- Nothing in `src/widget` that draws may use hooks. The library calls the components as plain functions, and `'use no memo'` keeps the React Compiler away.
+- Android redraws it about once an hour, so "late" can show up to an hour late.

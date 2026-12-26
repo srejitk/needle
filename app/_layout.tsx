@@ -27,6 +27,9 @@ import { useWidget } from '../src/widget/useWidget';
 
 SplashScreen.preventAutoHideAsync();
 
+/** A tap on the widget can open a check-in before anything else. Now then waits underneath it. */
+export const unstable_settings = { anchor: 'index' };
+
 /** Lives beside the screens, once everything it reads has loaded. */
 function Alongside(): null {
   useReminders();

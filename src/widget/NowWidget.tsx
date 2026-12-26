@@ -44,7 +44,7 @@ export function NowWidget({ view, scheme, width, height, fontScale, link }: Prop
       }}
     >
       <FlexWidget style={{ width: 'match_parent' }}>
-        {view.area ? (
+        {view.area && fit.showArea ? (
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
             <SvgWidget
               svg={glyphSvg(view.area.id, colors[view.area.id], 'filled')}

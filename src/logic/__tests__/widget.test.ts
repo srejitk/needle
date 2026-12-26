@@ -58,6 +58,19 @@ describe('fitWidget', () => {
   it('drops the marks before the words when it is short', () => {
     expect(fitWidget(view, { width: 180, height: 80, fontScale: 1 })).toMatchObject({ text: view.text, showMarks: false });
   });
+  it("drops the area's name before it cuts the words", () => {
+    const text = 'Send Mira a thoughtful text';
+    const waiting = widgetView({ ...base, efforts: [{ ...effort('love', '07:00'), smallestText: text }] });
+    expect(fitWidget(waiting, { width: 180, height: 80, fontScale: 1 })).toMatchObject({
+      text, showArea: false, showMarks: false, maxLines: 2,
+    });
+    expect(fitWidget(waiting, { width: 340, height: 100, fontScale: 1 })).toMatchObject({ text, showArea: true });
+  });
+  it('counts lines by whole words, so a long word leaves no surprise', () => {
+    const long = { ...view, text: 'Congratulate Bartholomew wholeheartedly', longText: 'Congratulate Bartholomew wholeheartedly' };
+    // Three words that can't share a line need three, though their letters would fill only two.
+    expect(fitWidget(long, { width: 220, height: 120, fontScale: 1 }).maxLines).toBeGreaterThanOrEqual(3);
+  });
   it('always leaves one line, however little room there is', () => {
     expect(fitWidget(view, { width: 60, height: 40, fontScale: 2 }).maxLines).toBe(1);
   });

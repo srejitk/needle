@@ -75,40 +75,69 @@ export interface WidgetFit {
   fontSize: number;
   lineHeight: number;
   maxLines: number;
+  /** Whether the area's name is on show. A screen reader hears it either way. */
+  showArea: boolean;
   showMarks: boolean;
+}
+
+/** How many lines a text takes when it breaks between words. */
+function linesOf(text: string, perLine: number): number {
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(' ')) {
+    if (used > 0 && used + 1 + word.length > perLine) {
+      lines++;
+      used = 0;
+    }
+    used += (used > 0 ? 1 : 0) + word.length;
+    // A word longer than the line breaks inside.
+    while (used > perLine) {
+      lines++;
+      used -= perLine;
+    }
+  }
+  return lines;
 }
 
 /**
  * Chooses the wording and size for the space: Now's sentence if it fits, else the short one. The
- * marks give way before the words do, and only the smallest type may cut a sentence off.
+ * marks give way first, then the area's name, and only the smallest type may cut a sentence off.
  */
 export function fitWidget(view: Pick<WidgetView, 'text' | 'longText' | 'area' | 'marks'>, space: Space): WidgetFit {
   const width = Math.max(1, space.width - WIDGET_PADDING * 2);
-  const label = view.area ? LABEL_HEIGHT * space.fontScale + LABEL_GAP : 0;
-  const room = space.height - WIDGET_PADDING * 2 - label;
-  const marks = view.marks.length > 0 ? MARKS_HEIGHT + MARKS_GAP : 0;
+  const height = space.height - WIDGET_PADDING * 2;
+  const label = LABEL_HEIGHT * space.fontScale + LABEL_GAP;
+  const marks = MARKS_HEIGHT + MARKS_GAP;
 
-  const fit = (text: string, fontSize: number, showMarks: boolean): WidgetFit & { fits: boolean } => {
+  const fit = (text: string, fontSize: number, showArea: boolean, showMarks: boolean): WidgetFit & { fits: boolean } => {
     const lineHeight = Math.round(fontSize * 1.32);
-    const maxLines = Math.max(1, Math.floor((room - (showMarks ? marks : 0)) / (lineHeight * space.fontScale)));
+    const room = height - (showArea ? label : 0) - (showMarks ? marks : 0);
+    const lines = Math.floor(room / (lineHeight * space.fontScale));
     const perLine = Math.max(1, Math.floor(width / (fontSize * space.fontScale * CHAR_WIDTH)));
-    return { text, fontSize, lineHeight, maxLines, showMarks, fits: Math.ceil(text.length / perLine) <= maxLines };
+    const fits = linesOf(text, perLine) <= lines;
+    return { text, fontSize, lineHeight, maxLines: Math.max(1, lines), showArea, showMarks, fits };
   };
 
-  for (const showMarks of marks > 0 ? [true, false] : [false]) {
-    // Without room for even one line there is no room for the marks.
-    if (showMarks && room - marks < 24 * space.fontScale) continue;
+  // With large text on, a smaller size still draws larger than the smallest does for everyone else.
+  const smallest = Math.max(12, Math.round(16 / space.fontScale));
+  const hasArea = view.area !== null;
+  const hasMarks = view.marks.length > 0;
+  const layouts: [showArea: boolean, showMarks: boolean][] = [];
+  if (hasMarks) layouts.push([hasArea, true]);
+  if (hasArea) layouts.push([true, false]);
+  layouts.push([false, false]);
+  for (const [showArea, showMarks] of layouts) {
     for (const [text, size] of [
       [view.longText, 22],
       [view.longText, 19],
       [view.text, 22],
       [view.text, 19],
-      [view.text, 16],
+      [view.text, smallest],
     ] as const) {
-      const { fits, ...found } = fit(text, size, showMarks);
+      const { fits, ...found } = fit(text, size, showArea, showMarks);
       if (fits) return found;
     }
   }
-  const { fits: _, ...last } = fit(view.text, 16, false);
+  const { fits: _, ...last } = fit(view.text, smallest, false, false);
   return last;
 }
