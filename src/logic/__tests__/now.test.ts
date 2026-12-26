@@ -114,7 +114,7 @@ const real = (areaId: AreaId, defaultTime: string, smallest: string, small: stri
 });
 const healthR = real('health', '07:00', '10 push-ups', 'A 20-minute walk');
 const workR = real('work', '09:15', "Write tomorrow's top three", 'One 25-minute focus block');
-const loveR = real('love', '13:00', 'Send Anu a thoughtful text', 'A real 10-minute call with Anu');
+const loveR = real('love', '13:00', 'Send Mira a thoughtful text', 'A real 10-minute call with Mira');
 const moneyR = real('money', '19:30', 'Check one balance', 'Log today\'s spending');
 const four = [workR, loveR, healthR, moneyR];
 
@@ -257,7 +257,7 @@ describe('nowState', () => {
 
     it('floorOnly lowercases a leading word', () => {
       const state = nowState(input({ yesterdayMoved: 0, efforts: [loveR] }));
-      expect(state).toMatchObject({ framing: 'floorOnly', sentence: "Just send Anu a thoughtful text today. That's enough." });
+      expect(state).toMatchObject({ framing: 'floorOnly', sentence: "Just send Mira a thoughtful text today. That's enough." });
     });
 
     it('never mentions yesterday', () => {

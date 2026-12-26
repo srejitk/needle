@@ -58,7 +58,7 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 ## 4. App logic worth pinning down
 
 - **Which sentence does Now show?** The next effort, by default time, that hasn't moved today. If its time has passed, it stays the "now" one until moved. If all four moved: a quiet "All four moved today." state.
-- **Floor framing.** The Now sentence leads with Smallest ("Send Anu a thoughtful text — or call, if you have ten minutes"). After a blank day, the next morning stays exactly as calm. No catch-up, no guilt copy.
+- **Floor framing.** The Now sentence leads with Smallest ("Send Mira a thoughtful text — or call, if you have ten minutes"). After a blank day, the next morning stays exactly as calm. No catch-up, no guilt copy.
 - **Suggested size** in check-in: default Small. Later this could learn from your recent sizes.
 - **Work hours** only shape reminders (no Love nudge mid-meeting unless its time is set there) and the faint band on the thread.
 - **Reminders:** one per effort at its default time, cancelled for the day once that effort moves. One channel ("Gentle nudges"), no sound by default.
@@ -91,7 +91,7 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 
 ## 8. Notes from step 6 (photos)
 
-- TODO (step 8): exclude `files/photos/` from Android Auto Backup (`dataExtractionRules` / `fullBackupContent`); the folder holds prints (`<id>.jpg`) and thumbs (`<id>_t.jpg`). The DB stores file names only.
+- Done in December 2026 (`plugins/withPhotosOutOfBackup.js`): exclude `files/photos/` from Android Auto Backup (`dataExtractionRules` / `fullBackupContent`); the folder holds prints (`<id>.jpg`) and thumbs (`<id>_t.jpg`). The DB stores file names only.
 - The image-picker plugin is set with `photosPermission/cameraPermission/microphonePermission: false`: no CAMERA or RECORD_AUDIO; the system photo picker needs no media permission.
 
 ## 9. Decisions from the UI/UX review (December 2026)
@@ -102,4 +102,16 @@ settings   (key PK, value)   -- work_start, work_end, reminders_on, onboarded
 - **First run sets one area.** The others are added from Now or Settings, so "fewer than four efforts" is a normal state everywhere.
 - **Work hours live in Settings** and only colour the line under an effort's time. They may be unset or cross midnight.
 - **Colours come from `useColors()`**, never from `areas.color` in the database, so both themes keep their contrast.
-- Still open: the Auto Backup exclusion for photos (section 8).
+- **Every past day can be opened** (`app/day/[date].tsx`), from its heading in the Thread, or by date from Look back. Check-ins can be added and changed on any of them. "Forgot one?" is still only offered for the past week, so the thread never asks about older gaps.
+- **A day can hold the person's own words** (`day_notes`, one row per day, tied to no effort). They tie no knot and don't count as something moved. Backups moved to format 2 because of them (now format 3, see section 10); format 1 copies still restore.
+- Photos stay out of Android's automatic cloud backup (`plugins/withPhotosOutOfBackup.js`). A move to a new phone still takes them. Releases: see `docs/releasing.md`.
+
+## 10. The year as a strip (December 2026)
+
+Reference: [amie.so/calendar](https://amie.so/calendar). A first version copied its columns: one small card on a mostly empty phone screen, a tally at the end. This replaced it.
+
+- `/year/[year]` is **one long strip on a sideways thread**, pulled freely, with no pages to snap to. Moments hang below the thread or stand above it, and sway with the speed of the pull (not with reduced motion). `src/logic/yearStrip.ts` does all the placing, and is pure.
+- **No day is left out.** Up to seven moments a month are shown in full (`src/logic/yearReview.ts`): what was kept for the day itself, then photos, then notes. Every other day with anything on it is a knot on the thread. A thin month fills up with plain check-ins.
+- **The last page is a picture of the year**: a knot for everything that moved, none of the person's words or photos. A thread that has only begun is drawn in weeks, larger. It is shared as a PNG drawn by react-native-svg, so there is no screenshot module.
+- **Ways in**: Look back lists every year, always. The thread offers the ending year at its top in December and January, once the year has three days on it.
+- **A day can hold up to six photos of its own** (`day_photos`), beside its words, tied to no check-in. Backups are format 3 because of them; older copies still restore. `/kept/[date]` shows a day's words and photos large, as `/memory` does for a check-in.

@@ -60,6 +60,21 @@ export async function getPhotosForCheckins(
   return rows.map(rowToPhoto);
 }
 
+/** The photos of every check-in from `fromDate` up to, not including, `beforeDate`. */
+export async function getPhotosBetween(
+  db: SQLiteDatabase,
+  fromDate: string,
+  beforeDate: string,
+): Promise<Photo[]> {
+  const rows = await db.getAllAsync<PhotoRow>(
+    `SELECT p.* FROM photos p JOIN checkins c ON c.id = p.checkin_id
+     WHERE c.log_date >= ? AND c.log_date < ?
+     ORDER BY p.checkin_id, p.sort ASC, p.created_at ASC`,
+    [fromDate, beforeDate],
+  );
+  return rows.map(rowToPhoto);
+}
+
 export async function setPhotoSort(db: SQLiteDatabase, id: string, sort: number): Promise<void> {
   await db.runAsync('UPDATE photos SET sort = ? WHERE id = ?', [sort, id]);
 }

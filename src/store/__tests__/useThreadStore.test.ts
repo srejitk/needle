@@ -1,10 +1,15 @@
 import type { Photo, ThreadEntry } from '../../db/types';
 import { getThreadPage } from '../../db/queries/checkins';
+import { getThreadNotes } from '../../db/queries/dayNotes';
 import { getPhotosForCheckins } from '../../db/queries/photos';
+import { keepDay } from '../keepDay';
 import { PAGE_DAYS, useThreadStore } from '../useThreadStore';
 
 jest.mock('../../db/client', () => ({ getDB: () => ({}) }));
 jest.mock('../../db/queries/checkins', () => ({ getThreadPage: jest.fn() }));
+jest.mock('../../db/queries/dayNotes', () => ({ getThreadNotes: jest.fn(async () => ({})) }));
+jest.mock('../../db/queries/dayPhotos', () => ({ getThreadDayPhotos: jest.fn(async () => []) }));
+jest.mock('../keepDay', () => ({ keepDay: jest.fn(async () => []) }));
 jest.mock('../../db/queries/photos', () => ({ getPhotosForCheckins: jest.fn(async () => []) }));
 jest.mock('../../logic/dates', () => ({
   ...jest.requireActual('../../logic/dates'),
@@ -12,6 +17,7 @@ jest.mock('../../logic/dates', () => ({
 }));
 
 const mockPage = getThreadPage as jest.Mock;
+const mockNotes = getThreadNotes as jest.Mock;
 const mockPhotos = getPhotosForCheckins as jest.Mock;
 
 function photo(id: string, checkinId: string, sort: number): Photo {
@@ -28,7 +34,7 @@ function days(count: number, from = 19): string[] {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useThreadStore.setState({ view: { areaId: null, month: null }, entries: [], photosByCheckin: {}, oldestLoaded: null, reachedEnd: false, loaded: false });
+  useThreadStore.setState({ view: { areaId: null, month: null }, entries: [], photosByCheckin: {}, notes: {}, dayPhotos: {}, oldestLoaded: null, reachedEnd: false, loaded: false });
 });
 
 describe('useThreadStore', () => {
@@ -131,5 +137,31 @@ describe('useThreadStore', () => {
     await useThreadStore.getState().loadMore();
     const { photosByCheckin } = useThreadStore.getState();
     expect(Object.keys(photosByCheckin).sort()).toEqual(['c-2026-08-30', 'c-2026-09-19']);
+  });
+
+  it('counts days that only have words, and pages on from them', async () => {
+    mockPage.mockResolvedValueOnce(entries(days(PAGE_DAYS)));
+    mockNotes.mockResolvedValueOnce({ '2026-08-01': 'Moved house.' });
+    await useThreadStore.getState().loadFirst();
+    expect(useThreadStore.getState()).toMatchObject({ reachedEnd: false, oldestLoaded: '2026-08-01' });
+    mockPage.mockResolvedValueOnce([]);
+    mockNotes.mockResolvedValueOnce({ '2026-07-01': 'Rain.' });
+    await useThreadStore.getState().loadMore();
+    expect(mockNotes).toHaveBeenLastCalledWith({}, '2026-08-01', PAGE_DAYS);
+    expect(Object.keys(useThreadStore.getState().notes)).toEqual(['2026-08-01', '2026-07-01']);
+  });
+
+  it('leaves the words out of a view of one area', async () => {
+    mockPage.mockResolvedValueOnce([]);
+    await useThreadStore.getState().setView({ areaId: 'love', month: null });
+    expect(mockNotes).not.toHaveBeenCalled();
+  });
+
+  it('keepDay saves, and a failed reload is not a failed save', async () => {
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    useThreadStore.setState({ loaded: true });
+    mockPage.mockRejectedValueOnce(new Error('busy'));
+    await useThreadStore.getState().keepDay('2020-01-01', 'Snow.', null);
+    expect(keepDay).toHaveBeenCalledWith({}, '2020-01-01', 'Snow.', null);
   });
 });

@@ -1,11 +1,14 @@
 import { create } from 'zustand';
 import { getDB } from '../db/client';
 import { getThreadPage } from '../db/queries/checkins';
+import { getThreadNotes } from '../db/queries/dayNotes';
+import { getThreadDayPhotos } from '../db/queries/dayPhotos';
 import { getPhotosForCheckins } from '../db/queries/photos';
-import type { Photo, ThreadEntry } from '../db/types';
+import type { DayPhoto, Photo, ThreadEntry } from '../db/types';
 import { nextDay, todayString } from '../logic/dates';
-import { groupByCheckin } from '../logic/photos';
-import { WHOLE_THREAD, monthEnd, oldestLogDate, type ThreadView } from '../logic/thread';
+import { groupByCheckin, groupByDay } from '../logic/photos';
+import { WHOLE_THREAD, keptDays, monthEnd, type ThreadView } from '../logic/thread';
+import { keepDay, type DayPhotoChoice } from './keepDay';
 
 /** Active days fetched per page. The first page also has room for today. */
 export const PAGE_DAYS = 14;
@@ -17,7 +20,11 @@ interface ThreadState {
   entries: ThreadEntry[];
   /** Photos of the loaded entries, by check-in id, in print order. */
   photosByCheckin: Record<string, Photo[]>;
-  /** The oldest day with a check-in among `entries`. */
+  /** The person's own words for the loaded days, by log date. Empty when only one area is on show. */
+  notes: Record<string, string>;
+  /** Photos kept with the loaded days themselves, by log date. Empty when only one area is on show. */
+  dayPhotos: Record<string, DayPhoto[]>;
+  /** The oldest loaded day with anything on it. */
   oldestLoaded: string | null;
   reachedEnd: boolean;
   loaded: boolean;
@@ -27,14 +34,33 @@ interface ThreadState {
   refresh: () => Promise<void>;
   /** Shows another part of the thread, from its top. */
   setView: (view: ThreadView) => Promise<void>;
+  /** Keeps a day's own words (null takes them off) and its photos (null leaves them as they are). Resolves to the photos it now has. */
+  keepDay: (logDate: string, note: string | null, photos: DayPhotoChoice[] | null) => Promise<DayPhoto[]>;
 }
 
 async function loadPhotos(entries: ThreadEntry[]): Promise<Record<string, Photo[]>> {
   return groupByCheckin(await getPhotosForCheckins(getDB(), entries.map(e => e.id)));
 }
 
-function distinctDays(entries: ThreadEntry[]): number {
-  return new Set(entries.map(e => e.logDate)).size;
+interface Page {
+  entries: ThreadEntry[];
+  notes: Record<string, string>;
+  dayPhotos: Record<string, DayPhoto[]>;
+}
+
+async function loadPage(before: string, days: number, areaId: ThreadView['areaId']): Promise<Page> {
+  const db = getDB();
+  const [entries, notes, photos] = await Promise.all([
+    getThreadPage(db, before, days, areaId),
+    areaId ? {} : getThreadNotes(db, before, days),
+    areaId ? [] : getThreadDayPhotos(db, before, days),
+  ]);
+  return { entries, notes, dayPhotos: groupByDay(photos) };
+}
+
+/** The days a page has anything on, oldest first. */
+function daysOf(page: Page): string[] {
+  return [...new Set([...page.entries.map(e => e.logDate), ...keptDays(page)])].sort();
 }
 
 // A newer reload makes an older, slower one stale.
@@ -46,14 +72,15 @@ export const useThreadStore = create<ThreadState>((set, get) => {
     const run = ++generation;
     const { areaId, month } = get().view;
     const before = month ? monthEnd(month) : nextDay(todayString());
-    const entries = await getThreadPage(getDB(), before, days, areaId);
-    const photosByCheckin = await loadPhotos(entries);
+    const page = await loadPage(before, days, areaId);
+    const photosByCheckin = await loadPhotos(page.entries);
     if (run !== generation) return;
+    const found = daysOf(page);
     set({
-      entries,
+      ...page,
       photosByCheckin,
-      oldestLoaded: oldestLogDate(entries),
-      reachedEnd: distinctDays(entries) < days,
+      oldestLoaded: found[0] ?? null,
+      reachedEnd: found.length < days,
       loaded: true,
     });
   }
@@ -62,6 +89,8 @@ export const useThreadStore = create<ThreadState>((set, get) => {
     view: WHOLE_THREAD,
     entries: [],
     photosByCheckin: {},
+    notes: {},
+    dayPhotos: {},
     oldestLoaded: null,
     reachedEnd: false,
     loaded: false,
@@ -72,15 +101,17 @@ export const useThreadStore = create<ThreadState>((set, get) => {
       loadingMore = true;
       const run = generation;
       try {
-        const page = await getThreadPage(getDB(), oldestLoaded, PAGE_DAYS, get().view.areaId);
-        const pagePhotos = await loadPhotos(page);
+        const page = await loadPage(oldestLoaded, PAGE_DAYS, get().view.areaId);
+        const pagePhotos = await loadPhotos(page.entries);
         if (run !== generation) return;
-        const entries = [...get().entries, ...page];
+        const found = daysOf(page);
         set({
-          entries,
+          entries: [...get().entries, ...page.entries],
+          notes: { ...get().notes, ...page.notes },
+          dayPhotos: { ...get().dayPhotos, ...page.dayPhotos },
           photosByCheckin: { ...get().photosByCheckin, ...pagePhotos },
-          oldestLoaded: oldestLogDate(entries),
-          reachedEnd: distinctDays(page) < PAGE_DAYS,
+          oldestLoaded: found[0] ?? oldestLoaded,
+          reachedEnd: found.length < PAGE_DAYS,
         });
       } finally {
         loadingMore = false;
@@ -90,6 +121,15 @@ export const useThreadStore = create<ThreadState>((set, get) => {
       set({ view, loaded: false });
       await reload(PAGE_DAYS + 1);
     },
-    refresh: () => reload(Math.max(distinctDays(get().entries), PAGE_DAYS + 1)),
+    refresh: () => reload(Math.max(daysOf(get()).length, PAGE_DAYS + 1)),
+    keepDay: async (logDate, note, photos) => {
+      const kept = await keepDay(getDB(), logDate, note, photos);
+      if (!get().loaded) return kept;
+      // The day is safe by now, so a failed reload is not a failed save.
+      await get()
+        .refresh()
+        .catch(e => console.warn('Could not refresh the thread', e));
+      return kept;
+    },
   };
 });

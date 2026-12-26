@@ -1,6 +1,6 @@
 /** What a backup's needle.json holds: the tables as they are stored, photos by file name. */
 
-export const BACKUP_FORMAT = 1;
+export const BACKUP_FORMAT = 3;
 export const MANIFEST_NAME = 'needle.json';
 export const PHOTO_FOLDER = 'photos/';
 
@@ -51,11 +51,30 @@ export const TABLES = {
     sort: number,
     created_at: text,
   },
+  day_notes: {
+    log_date: matching(/^\d{4}-\d{2}-\d{2}$/),
+    note: text,
+    created_at: text,
+    updated_at: text,
+  },
+  day_photos: {
+    id: text,
+    log_date: matching(/^\d{4}-\d{2}-\d{2}$/),
+    file_name: photoName,
+    thumb_name: photoName,
+    width: number,
+    height: number,
+    sort: number,
+    created_at: text,
+  },
   settings: { key: text, value: text },
 } as const satisfies Record<string, Record<string, Check>>;
 
 export type TableName = keyof typeof TABLES;
 export const TABLE_NAMES = Object.keys(TABLES) as TableName[];
+
+/** Tables a backup may lack because its format is older than they are. */
+const ADDED_IN: Partial<Record<TableName, number>> = { day_notes: 2, day_photos: 3 };
 
 export type Manifest = { format: number } & Record<TableName, Row[]>;
 
@@ -68,7 +87,7 @@ export function parseManifest(json: string): Manifest {
   if (raw.format > BACKUP_FORMAT) throw new Error('This backup is from a newer Needle');
   const manifest = { format: raw.format } as Manifest;
   for (const table of TABLE_NAMES) {
-    const rows = raw[table];
+    const rows = raw.format < (ADDED_IN[table] ?? 1) ? [] : raw[table];
     if (!Array.isArray(rows)) throw new Error(`The backup has no ${table}`);
     const columns = Object.entries(TABLES[table]) as [string, Check][];
     manifest[table] = rows.map((row: Record<string, unknown> | null) => {
@@ -85,6 +104,6 @@ export function parseManifest(json: string): Manifest {
 }
 
 /** The photo files a manifest speaks of. */
-export function photoFiles(manifest: Pick<Manifest, 'photos'>): string[] {
-  return manifest.photos.flatMap(p => [String(p.file_name), String(p.thumb_name)]);
+export function photoFiles(manifest: Pick<Manifest, 'photos' | 'day_photos'>): string[] {
+  return [...manifest.photos, ...manifest.day_photos].flatMap(p => [String(p.file_name), String(p.thumb_name)]);
 }

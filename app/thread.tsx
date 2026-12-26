@@ -6,13 +6,16 @@ import { GestureDetector, GestureStateManager, usePanGesture } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../src/components/AppText';
 import { StatusBarFade } from '../src/components/StatusBarFade';
-import { ChapterRow, EmptyRow, EndRow, EntryRow, ForgotRow, StillOpenRow } from '../src/components/ThreadRows';
+import { ChapterRow, EmptyRow, EndRow, EntryRow, ForgotRow, NoteRow, StillOpenRow, YearRow } from '../src/components/ThreadRows';
 import { TextAction } from '../src/components/TextAction';
 import { TopBar } from '../src/components/TopBar';
+import { getDB } from '../src/db/client';
+import { getThreadYears } from '../src/db/queries/checkins';
 import type { ThreadEntry } from '../src/db/types';
 import { useClock } from '../src/hooks/useClock';
 import { openDays } from '../src/logic/pastDays';
-import { WHOLE_THREAD, buildChapters, buildViewChapters, monthLabel, type ThreadItem } from '../src/logic/thread';
+import { WHOLE_THREAD, buildChapters, buildViewChapters, keptDays, monthLabel, type ThreadItem } from '../src/logic/thread';
+import { MIN_REVIEW_DAYS, reviewYear } from '../src/logic/yearReview';
 import { useAreaStore } from '../src/store/useAreaStore';
 import { useEffortStore } from '../src/store/useEffortStore';
 import { useSettingsStore } from '../src/store/useSettingsStore';
@@ -35,14 +38,16 @@ const CLOSE_DISTANCE = 56;
 const CLOSE_AXIS_RATIO = 1.5;
 const GIVE_UP_DISTANCE = 12;
 
-/** The thread's items, plus the one line offering to add a forgotten check-in to the past week. */
-type ListItem = ThreadItem | { kind: 'forgot'; key: string };
+/** The thread's items, plus the line opening the year (around New Year) and the one offering to add a forgotten check-in. */
+type ListItem = ThreadItem | { kind: 'forgot'; key: string } | { kind: 'year'; key: string; year: number };
 
 function chapterGap(items: ListItem[], index: number, topInset: number): number {
   if (index === 0) return topInset + FIRST_CHAPTER_GAP;
   const previous = items[index - 1];
   const quietBefore = previous.kind === 'chapter' && previous.quiet === 'one';
-  return quietBefore || previous.kind === 'stillOpen' || previous.kind === 'forgot' ? AFTER_QUIET_GAP : CHAPTER_GAP;
+  return quietBefore || previous.kind === 'stillOpen' || previous.kind === 'forgot' || previous.kind === 'year'
+    ? AFTER_QUIET_GAP
+    : CHAPTER_GAP;
 }
 
 export default function ThreadScreen(): ReactElement {
@@ -58,6 +63,8 @@ export default function ThreadScreen(): ReactElement {
   const [barHeight, setBarHeight] = useState(insets.top + BAR_HEIGHT);
   const entries = useThreadStore(s => s.entries);
   const photosByCheckin = useThreadStore(s => s.photosByCheckin);
+  const notes = useThreadStore(s => s.notes);
+  const dayPhotos = useThreadStore(s => s.dayPhotos);
   const oldestLoaded = useThreadStore(s => s.oldestLoaded);
   const reachedEnd = useThreadStore(s => s.reachedEnd);
   const loaded = useThreadStore(s => s.loaded);
@@ -67,6 +74,30 @@ export default function ThreadScreen(): ReactElement {
       const { loaded: already, refresh, loadFirst } = useThreadStore.getState();
       (already ? refresh : loadFirst)().catch(e => console.warn('Could not read the thread', e));
     }, []),
+  );
+  // From December to January, the year that is ending (or just ended) is offered at the top.
+  const endingYear = reviewYear(clock.today);
+  // Null until read. The list waits for it, so the line never pushes in above what is on screen.
+  const [yearReady, setYearReady] = useState<boolean | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (endingYear === null) {
+        setYearReady(false);
+        return;
+      }
+      let cancelled = false;
+      getThreadYears(getDB())
+        .then(years => {
+          if (!cancelled) setYearReady(years.some(y => y.year === endingYear && y.days >= MIN_REVIEW_DAYS));
+        })
+        .catch(e => {
+          console.warn('Could not read the years', e);
+          if (!cancelled) setYearReady(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [endingYear]),
   );
   // Next time it opens whole again.
   useEffect(
@@ -79,30 +110,36 @@ export default function ThreadScreen(): ReactElement {
     setView(WHOLE_THREAD).catch(e => console.warn('Could not read the thread', e));
   }, [setView]);
 
-  const hasHistory = useMemo(() => entries.some(e => e.logDate < clock.today), [entries, clock.today]);
+  const hasHistory = useMemo(
+    () => entries.some(e => e.logDate < clock.today) || keptDays({ notes, dayPhotos }).some(day => day < clock.today),
+    [entries, notes, dayPhotos, clock.today],
+  );
   const items = useMemo(
     () =>
       narrowed
-        ? buildViewChapters(entries, clock.today)
-        : buildChapters(entries, clock.today, oldestLoaded, hasHistory, letBe),
-    [entries, clock.today, oldestLoaded, hasHistory, narrowed, letBe],
+        ? buildViewChapters(entries, clock.today, { notes, dayPhotos })
+        : buildChapters(entries, clock.today, oldestLoaded, hasHistory, letBe, { notes, dayPhotos }),
+    [entries, clock.today, oldestLoaded, hasHistory, narrowed, letBe, notes, dayPhotos],
   );
   const isEmpty = items.some(i => i.kind === 'empty');
 
   // Offered only once there is a history, and only when the past week is missing a current effort.
   const efforts = useEffortStore(s => s.efforts);
   const forgotten = useMemo(() => {
-    if (!hasHistory || narrowed) return false;
-    return openDays(efforts, entries, clock.today).length > 0;
+    if (!hasHistory || narrowed) return undefined;
+    return openDays(efforts, entries, clock.today)[0]?.date;
   }, [hasHistory, narrowed, entries, efforts, clock.today]);
   const listItems = useMemo<ListItem[]>(() => {
-    if (!forgotten) return items;
+    const list: ListItem[] = [...items];
     // Just before the first day after today's block, so it sits where yesterday begins.
     const at = items.findIndex(i => i.kind === 'chapter' && i.key !== `day:${clock.today}`);
-    if (at < 0) return items;
-    return [...items.slice(0, at), { kind: 'forgot', key: 'forgot' }, ...items.slice(at)];
-  }, [items, forgotten, clock.today]);
-  const openCatchUp = useCallback(() => router.push('/catch-up' as Href), [router]);
+    if (forgotten && at >= 0) list.splice(at, 0, { kind: 'forgot', key: 'forgot' });
+    if (yearReady && endingYear !== null && !narrowed && !isEmpty) list.unshift({ kind: 'year', key: 'year', year: endingYear });
+    return list;
+  }, [items, forgotten, clock.today, yearReady, endingYear, narrowed, isEmpty]);
+  const openYear = useCallback((year: number) => router.push(`/year/${year}` as Href), [router]);
+  const openDay = useCallback((day: string) => router.push(`/day/${day}` as Href), [router]);
+  const openKept = useCallback((day: string) => router.push(`/kept/${day}` as Href), [router]);
   const openLookBack = useCallback(() => router.push('/look-back' as Href), [router]);
 
   const openMemory = useCallback(
@@ -168,8 +205,11 @@ export default function ThreadScreen(): ReactElement {
               chapter={item}
               paddingTop={chapterGap(listItems, index, barHeight)}
               threadFromTick={isEmpty && index === 0}
+              onPress={openDay}
             />
           );
+        case 'note':
+          return <NoteRow note={item} onPress={openKept} />;
         case 'entry': {
           const first = listItems[index - 1]?.kind !== 'entry';
           return (
@@ -186,16 +226,18 @@ export default function ThreadScreen(): ReactElement {
         case 'stillOpen':
           return <StillOpenRow />;
         case 'forgot':
-          return <ForgotRow onPress={openCatchUp} />;
+          return <ForgotRow onPress={() => forgotten && openDay(forgotten)} />;
+        case 'year':
+          return <YearRow year={item.year} paddingTop={barHeight + FIRST_CHAPTER_GAP} onPress={openYear} />;
       }
     },
-    [listItems, barHeight, isEmpty, openMemory, openCatchUp, photosByCheckin],
+    [listItems, barHeight, isEmpty, openMemory, openDay, openKept, openYear, forgotten, photosByCheckin],
   );
 
   return (
     <GestureDetector gesture={swipeDown}>
     <View style={{ flex: 1, backgroundColor: colors.linen }}>
-      {loaded ? (
+      {loaded && yearReady !== null ? (
         <FlashList
           data={listItems}
           renderItem={renderItem}

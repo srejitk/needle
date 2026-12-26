@@ -29,11 +29,29 @@ const photo = {
   sort: 0,
   created_at: '2026-10-02T07:00:00.000Z',
 };
+const dayNote = {
+  log_date: '2020-01-01',
+  note: 'Snow.',
+  created_at: '2026-10-02T07:00:00.000Z',
+  updated_at: '2026-10-02T07:00:00.000Z',
+};
+const dayPhoto = {
+  id: 'd1',
+  log_date: '2020-01-01',
+  file_name: 'day-1.jpg',
+  thumb_name: 'day-1_t.jpg',
+  width: 900,
+  height: 1200,
+  sort: 0,
+  created_at: '2026-10-02T07:00:00.000Z',
+};
 const manifest = {
   format: BACKUP_FORMAT,
   efforts: [effort],
   checkins: [checkin],
   photos: [photo],
+  day_notes: [dayNote],
+  day_photos: [dayPhoto],
   settings: [{ key: 'theme', value: 'dark' }],
 };
 const parse = (patch: object) => parseManifest(JSON.stringify({ ...manifest, ...patch }));
@@ -41,11 +59,26 @@ const parse = (patch: object) => parseManifest(JSON.stringify({ ...manifest, ...
 describe('parseManifest', () => {
   it('reads a whole backup', () => {
     expect(parse({})).toEqual(manifest);
-    expect(photoFiles(parse({}))).toEqual(['abc-1.jpg', 'abc-1_t.jpg']);
+    expect(photoFiles(parse({}))).toEqual(['abc-1.jpg', 'abc-1_t.jpg', 'day-1.jpg', 'day-1_t.jpg']);
+  });
+
+  it('reads older backups, from before days had words or photos', () => {
+    expect(parse({ format: 1, day_notes: undefined, day_photos: undefined })).toEqual({
+      ...manifest,
+      format: 1,
+      day_notes: [],
+      day_photos: [],
+    });
+    expect(parse({ format: 2, day_photos: undefined })).toEqual({ ...manifest, format: 2, day_photos: [] });
+    expect(() => parse({ day_notes: undefined })).toThrow('no day_notes');
   });
 
   it('drops columns it does not know', () => {
     expect(parse({ settings: [{ key: 'a', value: 'b', extra: 1 }] }).settings).toEqual([{ key: 'a', value: 'b' }]);
+  });
+
+  it('refuses a day photo that would write outside the folder', () => {
+    expect(() => parse({ day_photos: [{ ...dayPhoto, file_name: '../x.jpg' }] })).toThrow('bad file_name');
   });
 
   it.each(['../../databases/needle.db', 'a/b.jpg', 'a.jpg/../x', '.jpg'])('refuses the photo name %p', name => {

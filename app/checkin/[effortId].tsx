@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { useIsFocused, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, View } from 'react-native';
@@ -11,6 +10,7 @@ import { ChoiceRow } from '../../src/components/ChoiceRow';
 import { AreaLabel } from '../../src/components/AreaLabel';
 import { GraceLine } from '../../src/components/GraceLine';
 import { LineInput } from '../../src/components/LineInput';
+import { PhotoSlot } from '../../src/components/PhotoSlot';
 import { Print } from '../../src/components/Print';
 import { Screen } from '../../src/components/Screen';
 import { SoftButton } from '../../src/components/SoftButton';
@@ -28,7 +28,6 @@ import { canCheckInOn, dayLabel, pastDayCopy } from '../../src/logic/pastDays';
 import { MAX_PHOTOS, tiltFor } from '../../src/logic/photos';
 import { SIZE_ORDER, sizeLabel, sizeText } from '../../src/logic/sizes';
 import { useKeyboardHeight } from '../../src/hooks/useKeyboardHeight';
-import { photoUri } from '../../src/photos/photoUri';
 import { pickPhotos } from '../../src/photos/pickPhotos';
 import { useAreaStore } from '../../src/store/useAreaStore';
 import { useCheckinStore, type PhotoChoice } from '../../src/store/useCheckinStore';
@@ -46,9 +45,6 @@ const ACK_HOLD_LONG_MS = 3500;
 const ACK_HOLD_SPOKEN_MS = 7000;
 const REMOVE_GRACE_MS = 5000;
 const NOTE_MAX = 140;
-const THUMB_HEIGHT = 96;
-const THUMB_GAP = 12;
-const PHOTO_FADE_MS = 300;
 const ACK_PRINT = { width: 96, height: 70, border: 5 } as const;
 
 function parseSize(value: string | string[] | undefined): Size | null {
@@ -59,61 +55,6 @@ function parseSize(value: string | string[] | undefined): Size | null {
 /** The size the sentence names: today's always leads with the lowest day, a past day's list with the ordinary one. */
 function defaultSize(isPast: boolean): Size {
   return isPast ? 'small' : 'smallest';
-}
-
-function uriOf(choice: PhotoChoice): string {
-  return 'fileName' in choice ? photoUri(choice.thumbName) : choice.uri;
-}
-
-interface PhotoSlotProps {
-  photos: PhotoChoice[];
-  busy: boolean;
-  onAdd: () => void;
-  onRemove: (index: number) => void;
-}
-
-/** The check-in's photos, each with its own Remove, and a quiet way to add more while there is room. */
-function PhotoSlot({ photos, busy, onAdd, onRemove }: PhotoSlotProps): ReactElement {
-  const colors = useColors();
-  return (
-    <View style={{ paddingTop: 30, gap: 22 }}>
-      {photos.length > 0 ? (
-        <Animated.View entering={FadeIn.duration(PHOTO_FADE_MS)} style={{ flexDirection: 'row', gap: THUMB_GAP }}>
-          {Array.from({ length: MAX_PHOTOS }, (_, i) => {
-            const photo = photos[i];
-            if (!photo) return <View key={`room-${i}`} style={{ flex: 1 }} />;
-            const uri = uriOf(photo);
-            return (
-              <View key={uri} style={{ flex: 1, gap: 10 }}>
-                <Image
-                  source={{ uri }}
-                  style={{ height: THUMB_HEIGHT, borderRadius: 6, backgroundColor: colors.hairline }}
-                  contentFit="cover"
-                  transition={PHOTO_FADE_MS}
-                  accessibilityLabel={`Photo ${i + 1} of ${photos.length}`}
-                />
-                <TextAction
-                  label="Remove"
-                  accessibilityLabel={`Remove photo ${i + 1}`}
-                  onPress={() => onRemove(i)}
-                  disabled={busy}
-                  tone="quiet"
-                />
-              </View>
-            );
-          })}
-        </Animated.View>
-      ) : null}
-      {photos.length < MAX_PHOTOS ? (
-        <TextAction
-          label={photos.length === 0 ? 'Add photos, up to three' : 'Add another photo'}
-          onPress={onAdd}
-          disabled={busy}
-          tone="quiet"
-        />
-      ) : null}
-    </View>
-  );
 }
 
 /** What a past day's check-in screen starts from, read from the database. */
@@ -151,7 +92,7 @@ function PastCheckin({ date }: { date: string }): ReactElement {
         getCheckinForEffortOn(db, effortId, date),
       ]);
       // A new check-in only goes to an effort that is still in use.
-      if (!effort || (!existing && effort.archivedAt) || !canCheckInOn(date, clock.today, existing !== null)) {
+      if (!effort || (!existing && effort.archivedAt) || !canCheckInOn(date, clock.today)) {
         close();
         return;
       }
@@ -422,12 +363,16 @@ function CheckinForm({ past }: { past?: PastDay }): ReactElement | null {
                 </ChoiceRow>
               ))}
             </View>
-            <PhotoSlot
-              photos={shownPhotos}
-              busy={busy}
-              onAdd={choosePhotos}
-              onRemove={index => setPickedPhotos(shownPhotos.filter((_, i) => i !== index))}
-            />
+            <View style={{ paddingTop: 30 }}>
+              <PhotoSlot
+                photos={shownPhotos}
+                max={MAX_PHOTOS}
+                emptyLabel="Add photos, up to three"
+                busy={busy}
+                onAdd={choosePhotos}
+                onRemove={index => setPickedPhotos(shownPhotos.filter((_, i) => i !== index))}
+              />
+            </View>
             <View style={{ paddingTop: 30, gap: 10 }}>
               <LineInput
                 size="note"
