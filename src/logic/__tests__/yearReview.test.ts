@@ -72,10 +72,10 @@ describe('yearMonths', () => {
 
   it('fills a sparse month with plain check-ins, but only as far as it takes', () => {
     const entries = month('02', 9);
-    entries[4] = entry('2026-02-05', { note: 'Called Anu.' });
+    entries[4] = entry('2026-02-05', { note: 'Called Mira.' });
     const [feb] = yearMonths(kept(entries));
     expect(feb.moments).toHaveLength(MOMENTS_AT_LEAST);
-    expect(feb.moments.map(m => m.text)).toContain('Called Anu.');
+    expect(feb.moments.map(m => m.text)).toContain('Called Mira.');
   });
 
   it('puts what was kept for the day itself before any check-in', () => {
