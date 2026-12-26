@@ -4,10 +4,22 @@ Releases are APKs on this repository's GitHub Releases page. Obtainium on the ph
 
 ## Make a release
 
-1. In a pull request, raise the version: `npm version minor --no-git-tag-version` (or `patch`). The Android build number follows from it. Merge to main.
-2. On GitHub, open **Actions → Release → Run workflow**, on `main`. Or run `gh workflow run release.yml`.
+1. In a pull request, raise the version: `npm version minor --no-git-tag-version` (or `patch`). The Android build number follows from it.
+2. In the same pull request, write `docs/releases/v<version>.md`. It becomes the text of the release. See [below](#release-notes).
+3. Put that branch on your phone and go through the [phone check](phone-check.md). Fix what it finds, then merge to main.
+4. On GitHub, open **Actions → Release → Run workflow**, on `main`. Or run `gh workflow run release.yml`.
+5. Update through Obtainium, open Needle, and look at one old day.
 
-The workflow refuses to run from another branch, without the signing key, or for a version that is already released.
+The workflow refuses to run from another branch, without the signing key, without release notes, or for a version that is already released.
+
+## Release notes
+
+Write them for someone deciding whether to update, not for a developer:
+
+- Start with one or two sentences on what this version is about.
+- Then what is new, a line each, in the app's own words: "Bring a copy back", not "backup import".
+- Say what to know before updating: a new permission, anything that looks or works differently, and whether an older version can still open the thread. It can't after a database change.
+- Leave out changes nobody can see.
 
 ## Once: the signing key
 
