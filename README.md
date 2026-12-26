@@ -4,7 +4,7 @@
 
 <h1 align="center">Needle</h1>
 
-<p align="center">One small move a day in each part of your life, kept on one long thread.</p>
+<p align="center">Android journaling app. Entries are stored on your phone.</p>
 
 <p align="center">
   <img src="docs/images/now.png" width="240" alt="The Now screen, showing one thing to do: 10 push-ups, or a 20-minute walk if you have the time">
@@ -16,25 +16,23 @@
 
 <p align="center"><sub>Every entry and picture shown here is made up.</sub></p>
 
-Needle is a quiet journal for Android. You pick one effort for each of four areas: health, work, love and money. Each effort comes in three sizes, for a good day, an ordinary day and your lowest day, so there is always one you can manage.
+Set a daily task for each of four areas: health, work, love and money. Each task has three versions, for a good day, an ordinary day and your lowest day. When you check in, you pick the one you did, and the entry goes on a timeline.
 
-It keeps no streaks or scores, and a day you skip is just a gap in the thread.
+## Features
 
-## What it does
-
-- **Now:** one sentence with the next thing to do. Tap it when it's done.
-- **Check-in:** choose the size you managed, then add a line or up to three photos if you like.
-- **Thread:** everything you've kept, newest first.
-- **Any day:** open a past day to add what you forgot, write a few words, or keep up to six photos of the day itself.
-- **Your year:** the whole year as one strip you pull sideways, ending in a picture you can share. That picture has none of your words or photos in it.
-- **Gentle nudges:** one silent notification around each effort's time, and none once it's done. You can turn them off.
-- **A widget:** the next small thing, on your home screen. Tap it to check in.
-- **Your own copy:** save everything as one zip file, and bring it back on any Android phone. Needle can also save one every week in a folder you choose.
-- **Light and dark:** follow the phone, or choose one.
+- **Now screen:** shows the next task for today.
+- **Check-ins:** pick a version, then add a note of up to 140 characters and up to three photos.
+- **Timeline:** all entries, newest first.
+- **Past days:** add or edit entries for earlier days, with up to six photos per day.
+- **Year view:** a year of entries on one horizontal timeline, with an image you can share. The image has no notes or photos in it.
+- **Reminders:** one silent notification per task, skipped if the task is done. You can turn them off.
+- **Home screen widget:** shows the next task. Tap it to check in.
+- **Backup:** export everything to a zip file and import it on another Android phone. Needle can also save a backup to a folder every week.
+- **Themes:** light, dark or same as the phone.
 
 ## Privacy
 
-Needle has no account, no server, no ads and no analytics. Your entries and photos are stored on your phone. [The privacy page](PRIVACY.md) explains what your phone's own backup can include and which permissions Needle has.
+No account, ads or analytics. Entries and photos are stored on your phone. The [privacy page](PRIVACY.md) covers Android's own backup, exported files and permissions.
 
 ## Install
 
@@ -53,14 +51,14 @@ npm ci
 npm run android
 ```
 
-This installs **Needle Dev**, a separate app with its own data, so it can sit beside a released Needle.
+This installs **Needle Dev**, a separate app with its own data. It can be installed alongside a released Needle.
 
 ```sh
 npm test           # unit tests
 npm run typecheck  # TypeScript
 ```
 
-Needle is built with Expo, React Native and SQLite. The [design notes](docs/implementation-research.md) explain why it works the way it does, and [Releasing Needle](docs/releasing.md) covers how a version goes out.
+Needle is built with Expo, React Native and SQLite. See the [design notes](docs/implementation-research.md) and the [release steps](docs/releasing.md).
 
 ## Questions and problems
 
