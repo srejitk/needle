@@ -2,7 +2,7 @@
 
 Go through this on a real phone before each release. The tests can't see a screen, a home screen or a folder picker.
 
-Build from the branch you're about to merge with `npm run android`. That installs **Needle Dev**, beside your real Needle and with its own data, so nothing here can touch your entries.
+Build from the branch you're about to merge with `npm ci`, `npx expo prebuild --platform android`, then `npm run android`. The middle one matters when a version adds something outside the app itself, like the widget. That installs **Needle Dev**, beside your real Needle and with its own data, so nothing here can touch your entries.
 
 If something fails, fix it before merging, or write it down in the release notes if people can live with it.
 
