@@ -28,6 +28,7 @@ Google handles Android's backup under its own privacy policy, and any app you sh
 - **Vibration:** for the small tap you feel when you keep something.
 - **Internet and network state:** these come with the tools Needle is built on. Needle's own code doesn't use the internet.
 - **Storage, on Android 12 and earlier:** this also comes with those tools. Needle doesn't use it to look through your files.
+- **Smaller ones from the same tools:** keeping the phone awake for a moment, receiving push messages, showing a count on the app icon, and asking Google Play how the app was installed. Needle's own code doesn't use push messages, icon counts or the install question.
 
 Needle doesn't ask for your camera, microphone, location or contacts.
 
