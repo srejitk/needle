@@ -28,7 +28,8 @@ It keeps no streaks or scores, and a day you skip is just a gap in the thread.
 - **Any day:** open a past day to add what you forgot, write a few words, or keep up to six photos of the day itself.
 - **Your year:** the whole year as one strip you pull sideways, ending in a picture you can share. That picture has none of your words or photos in it.
 - **Gentle nudges:** one silent notification around each effort's time, and none once it's done. You can turn them off.
-- **Your own copy:** save everything as one zip file, and bring it back on any Android phone.
+- **A widget:** the next small thing, on your home screen. Tap it to check in.
+- **Your own copy:** save everything as one zip file, and bring it back on any Android phone. Needle can also save one every week in a folder you choose.
 - **Light and dark:** follow the phone, or choose one.
 
 ## Privacy
