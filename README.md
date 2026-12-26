@@ -40,23 +40,7 @@ No account, ads or analytics. Entries and photos are stored on your phone. The [
 
 To get updates after that, add `https://github.com/srejitk/needle` to [Obtainium](https://github.com/ImranR98/Obtainium), which watches the Releases page for you.
 
-## Build it yourself
-
-You need Node 22, JDK 17, the Android SDK, and a phone or emulator.
-
-```sh
-git clone https://github.com/srejitk/needle.git
-cd needle
-npm ci
-npm run android
-```
-
-This installs **Needle Dev**, a separate app with its own data. It can be installed alongside a released Needle.
-
-```sh
-npm test           # unit tests
-npm run typecheck  # TypeScript
-```
+## How it's built
 
 Needle is built with Expo, React Native and SQLite. See the [design notes](docs/implementation-research.md) and the [release steps](docs/releasing.md).
 
