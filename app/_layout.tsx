@@ -13,8 +13,8 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { Appearance, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
-import { initDB } from '../src/db/client';
-import { runMigrations } from '../src/db/migrations';
+import { useAutoCopy } from '../src/backup/useAutoCopy';
+import { openThread } from '../src/db/migrations';
 import { AppText } from '../src/components/AppText';
 import { Screen } from '../src/components/Screen';
 import { TextAction } from '../src/components/TextAction';
@@ -23,12 +23,15 @@ import { loadAll } from '../src/store/loadAll';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 import { fontFamilies, screenPadding } from '../src/theme/tokens';
 import { useColors, useScheme } from '../src/theme/useTheme';
+import { useWidget } from '../src/widget/useWidget';
 
 SplashScreen.preventAutoHideAsync();
 
 /** Lives beside the screens, once everything it reads has loaded. */
-function Reminders(): null {
+function Alongside(): null {
   useReminders();
+  useWidget();
+  useAutoCopy();
   return null;
 }
 
@@ -64,11 +67,7 @@ export default function RootLayout(): ReactElement | null {
 
   const open = useCallback(() => {
     setDbError(null);
-    initDB()
-      .then(async db => {
-        await runMigrations(db);
-        return db;
-      })
+    openThread()
       .then(async db => {
         if (__DEV__ && process.env.EXPO_PUBLIC_SEED_THREAD === '1') {
           const { seedThread } = await import('../src/dev/seedThread');
@@ -118,7 +117,7 @@ export default function RootLayout(): ReactElement | null {
         <Stack.Screen name="checkin/[effortId]" options={{ presentation: 'transparentModal', animation: 'fade' }} />
       </Stack>
       {/* After the screens, so a tapped nudge finds them ready. */}
-      <Reminders />
+      <Alongside />
     </GestureHandlerRootView>
   );
 }

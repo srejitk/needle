@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { getDB } from './client';
+import { getDB, initDB } from './client';
 import {
   CREATE_AREAS,
   CREATE_EFFORTS,
@@ -70,4 +70,21 @@ export async function runMigrations(db: SQLiteDatabase = getDB()): Promise<void>
       await db.execAsync(`PRAGMA user_version = ${m.version}`);
     });
   }
+}
+
+let ready: Promise<SQLiteDatabase> | null = null;
+
+/**
+ * Opens the database with every migration done. The widget can get here first, in the background
+ * just after an update, so the app and the widget share one run.
+ */
+export function openThread(): Promise<SQLiteDatabase> {
+  ready ??= initDB().then(async db => {
+    await runMigrations(db);
+    return db;
+  });
+  ready.catch(() => {
+    ready = null;
+  });
+  return ready;
 }

@@ -77,4 +77,6 @@ export interface Settings {
   letBeDate: string | null;
   /** First-run answers so far, as JSON, so closing the app part-way loses nothing. */
   onboardingDraft: string | null;
+  /** Where Needle saves copies by itself, as JSON (see logic/autoCopy); null when it doesn't. */
+  autoCopy: string | null;
 }
