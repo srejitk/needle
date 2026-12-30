@@ -1,4 +1,4 @@
-import { BACKUP_FORMAT, parseManifest, photoFiles } from '../manifest';
+import { BACKUP_FORMAT, countKept, parseManifest, photoFiles, voiceFiles } from '../manifest';
 
 const effort = {
   id: 'e1',
@@ -45,6 +45,26 @@ const dayPhoto = {
   sort: 0,
   created_at: '2026-10-02T07:00:00.000Z',
 };
+const at = '2026-10-02T07:00:00.000Z';
+const entry = {
+  id: 'n1', thread_id: 't', person_id: 'me', log_date: '2026-10-02', kind: 'entry', text: 'Snow.', did: null,
+  place: null, at: '16:20', lat: 12.9, lon: null, created_at: at, updated_at: at, deleted_at: null,
+};
+const entryPhoto = {
+  id: 'p1', entry_id: 'n1', file_name: 'abc-1.jpg', thumb_name: 'abc-1_t.jpg', width: 1, height: 1, sort: 0,
+  created_at: at, updated_at: at, deleted_at: null,
+};
+const voice = {
+  id: 'v1', entry_id: 'n1', file_name: 'v1.aac', seconds: 12, peaks: '[]', created_at: at, updated_at: at, deleted_at: null,
+};
+const journal = {
+  entries: [entry],
+  entry_photos: [entryPhoto],
+  voice_notes: [voice],
+  entry_areas: [{ entry_id: 'n1', person_id: 'me', area_id: null, updated_at: at }],
+};
+const NO_JOURNAL = { entries: undefined, entry_photos: undefined, voice_notes: undefined, entry_areas: undefined };
+const EMPTY_JOURNAL = { entries: [], entry_photos: [], voice_notes: [], entry_areas: [] };
 const manifest = {
   format: BACKUP_FORMAT,
   efforts: [effort],
@@ -52,6 +72,7 @@ const manifest = {
   photos: [photo],
   day_notes: [dayNote],
   day_photos: [dayPhoto],
+  ...journal,
   settings: [{ key: 'theme', value: 'dark' }],
 };
 const parse = (patch: object) => parseManifest(JSON.stringify({ ...manifest, ...patch }));
@@ -60,17 +81,22 @@ describe('parseManifest', () => {
   it('reads a whole backup', () => {
     expect(parse({})).toEqual(manifest);
     expect(photoFiles(parse({}))).toEqual(['abc-1.jpg', 'abc-1_t.jpg', 'day-1.jpg', 'day-1_t.jpg']);
+    expect(voiceFiles(parse({}))).toEqual(['v1.aac']);
+    expect(countKept(parse({}))).toBe(1);
   });
 
-  it('reads older backups, from before days had words or photos', () => {
-    expect(parse({ format: 1, day_notes: undefined, day_photos: undefined })).toEqual({
-      ...manifest,
-      format: 1,
-      day_notes: [],
-      day_photos: [],
-    });
-    expect(parse({ format: 2, day_photos: undefined })).toEqual({ ...manifest, format: 2, day_photos: [] });
+  it('reads older backups, from before days had words, photos or a journal', () => {
+    const old = (format: number, over: object) => parse({ ...NO_JOURNAL, format, ...over });
+    expect(old(3, {})).toEqual({ ...manifest, ...EMPTY_JOURNAL, format: 3 });
+    expect(old(2, { day_photos: undefined })).toEqual({ ...manifest, ...EMPTY_JOURNAL, format: 2, day_photos: [] });
+    expect(old(1, { day_notes: undefined, day_photos: undefined })).toMatchObject({ day_notes: [], day_photos: [] });
+    expect(countKept(old(3, {}))).toBe(2);
     expect(() => parse({ day_notes: undefined })).toThrow('no day_notes');
+    expect(() => parse({ entries: undefined })).toThrow('no entries');
+  });
+
+  it.each(['../v.aac', 'v.mp3', 'a/v.aac'])('refuses the voice name %p', name => {
+    expect(() => parse({ voice_notes: [{ ...voice, file_name: name }] })).toThrow('bad file_name');
   });
 
   it('drops columns it does not know', () => {

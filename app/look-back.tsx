@@ -1,163 +1,202 @@
-import { useRouter, type Href } from 'expo-router';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useCallback, useDeferredValue, useMemo, useRef, useState, type ReactElement } from 'react';
+import { FlatList, ScrollView, View } from 'react-native';
 import { AppText } from '../src/components/AppText';
-import { ChoiceRow } from '../src/components/ChoiceRow';
+import { AreaChips } from '../src/components/AreaChips';
+import { EntryRow, dayInMonth } from '../src/components/EntryRow';
+import { LineInput } from '../src/components/LineInput';
+import { Peek } from '../src/components/Peek';
 import { PressableFade } from '../src/components/PressableFade';
+import { EntryPaper } from '../src/components/EntryPaper';
+import { ReliveCard } from '../src/components/ReliveCard';
 import { Screen } from '../src/components/Screen';
+import { Tabs } from '../src/components/Tabs';
 import { TextAction } from '../src/components/TextAction';
-import { TopBar } from '../src/components/TopBar';
-import { TroubleLine } from '../src/components/TroubleLine';
-import { getDB } from '../src/db/client';
-import { getThreadMonths, getThreadYears } from '../src/db/queries/checkins';
-import type { AreaId } from '../src/db/types';
+import type { AreaId, Entry } from '../src/db/types';
+import { useAreaNames } from '../src/hooks/useAreaNames';
 import { useClock } from '../src/hooks/useClock';
-import { monthLabel } from '../src/logic/thread';
-import { useAreaStore } from '../src/store/useAreaStore';
-import { useThreadStore } from '../src/store/useThreadStore';
-import { screenPadding } from '../src/theme/tokens';
-import { useColors } from '../src/theme/useTheme';
-import { pickDate } from '../src/time/pickDate';
+import { MONTHS } from '../src/logic/dates';
+import { entryLine, formatMonth, formatShortDate, hasWhy, listRows, matches, ofArea, reliveList, waitingForWhy, type ListRow } from '../src/logic/journal';
+import { MIN_REVIEW_DAYS, yearsOf } from '../src/logic/yearReview';
+import { useDraftStore } from '../src/store/useDraftStore';
+import { useJournalStore } from '../src/store/useJournalStore';
+import { screenPadding, spacing } from '../src/theme/tokens';
 
-/** Narrows the thread to one area, or takes it back to a month. */
+/** Fewer months than this need no shortcut. */
+const MONTHS_TO_JUMP = 4;
+const RELIVE_AT_LEAST = 3;
+
+/** One area from its first entry to its latest, side by side. */
+function ThenAndNow({ then, now, today, onOpen }: { then: Entry; now: Entry; today: string; onOpen: (entry: Entry) => void }): ReactElement {
+  return (
+    <View style={{ flexDirection: 'row', gap: 20 }}>
+      {[{ name: 'Then', entry: then }, { name: 'Now', entry: now }].map(({ name, entry }) => (
+        <PressableFade
+          key={name}
+          onPress={() => onOpen(entry)}
+          accessibilityRole="button"
+          accessibilityLabel={`${name}, ${formatShortDate(entry.logDate, today)}. ${entryLine(entry)}`}
+          style={{ flex: 1, gap: 10 }}
+        >
+          <EntryPaper entry={entry} maxWidth={148} maxHeight={170} />
+          <AppText variant="caption">{`${name}, ${formatShortDate(entry.logDate, today)}`}</AppText>
+        </PressableFade>
+      ))}
+    </View>
+  );
+}
+
 export default function LookBackScreen(): ReactElement {
   const router = useRouter();
-  const clock = useClock();
-  const colors = useColors();
-  const areas = useAreaStore(s => s.areas);
-  const setView = useThreadStore(s => s.setView);
-  const [areaId, setAreaId] = useState<AreaId | null>(() => useThreadStore.getState().view.areaId);
-  const [months, setMonths] = useState<string[]>([]);
-  const [years, setYears] = useState<number[]>([]);
-  const [trouble, setTrouble] = useState<string | null>(null);
-  const leaving = useRef(false);
+  const { today } = useClock();
+  const names = useAreaNames();
+  const entries = useJournalStore(s => s.entries);
+  const [area, setArea] = useState<AreaId | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [peek, setPeek] = useState<Entry | null>(null);
+  const list = useRef<FlatList<ListRow>>(null);
+  const wanted = useDeferredValue(query.trim());
 
-  useEffect(() => {
-    let cancelled = false;
-    getThreadMonths(getDB(), areaId)
-      .then(found => {
-        if (!cancelled) setMonths(found);
-      })
-      .catch(e => {
-        console.warn('Could not read the months', e);
-        if (!cancelled) setTrouble("The months didn't open. Close this and try again.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [areaId]);
+  const shown = useMemo(() => ofArea(entries, area), [entries, area]);
+  const rows = useMemo(
+    () => listRows(wanted ? shown.filter(e => matches(e, wanted, e.areaId ? names.get(e.areaId) : undefined)) : shown),
+    [shown, wanted, names],
+  );
+  const months = useMemo(() => rows.flatMap((row, index) => (row.kind === 'month' ? [{ month: row.month, index }] : [])), [rows]);
+  const toRelive = useMemo(() => reliveList(entries, area), [entries, area]);
+  const told = useMemo(() => toRelive.filter(hasWhy), [toRelive]);
+  const waiting = useMemo(() => waitingForWhy(entries), [entries]);
+  const years = useMemo(
+    () => yearsOf(entries).filter(y => new Set(entries.filter(e => e.logDate.startsWith(`${y}-`)).map(e => e.logDate)).size >= MIN_REVIEW_DAYS),
+    [entries],
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    getThreadYears(getDB())
-      .then(found => {
-        if (!cancelled) setYears(found.map(y => y.year));
-      })
-      .catch(e => console.warn('Could not read the years', e));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const close = (): void => {
-    if (leaving.current) return;
-    leaving.current = true;
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
+  const open = useCallback((entry: Entry) => router.push(`/entry/${entry.id}`), [router]);
+  // Rows further down have never been measured. Go about as far as it should be, then exactly there.
+  const reach = ({ index, averageItemLength }: { index: number; averageItemLength: number }): void => {
+    list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+    setTimeout(() => list.current?.scrollToIndex({ index, animated: false }), 60);
   };
-
-  const show = (month: string | null): void => {
-    setTrouble(null);
-    setView({ areaId, month })
-      .then(close)
-      .catch(e => {
-        console.warn('Could not open that part of the thread', e);
-        setTrouble("That part didn't open. Try again.");
-      });
+  const endPeek = useCallback(() => setPeek(null), []);
+  const sayOne = (): void => {
+    useDraftStore.getState().change(waiting[0]);
+    router.push('/write');
   };
+  const areaName = area && names.get(area);
 
-  const openYear = (year: number): void => {
-    if (leaving.current) return;
-    leaving.current = true;
-    // In this screen's place, so closing the year lands back on the thread.
-    router.replace(`/year/${year}` as Href);
-  };
+  const header = (
+    <View style={{ paddingHorizontal: screenPadding, gap: spacing.xl, paddingBottom: spacing.sm }}>
+      {searching ? (
+        <LineInput
+          label="Search your words and places"
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Papa, the sea, June"
+          autoFocus
+          emphasis
+          returnKeyType="search"
+          dismissOnSubmit
+        />
+      ) : (
+        <AppText variant="display" accessibilityRole="header">
+          {areaName ?? 'Look back'}
+        </AppText>
+      )}
+      {entries.length > 0 ? <AreaChips value={area} onChange={setArea} filter /> : null}
+      {wanted ? null : (
+        <>
+          {toRelive.length >= RELIVE_AT_LEAST ? (
+            <ReliveCard
+              title={areaName ? `Relive ${areaName.toLocaleLowerCase()}` : 'Relive your days'}
+              caption={`${toRelive.length} photos and words, from the start`}
+              onPress={() => router.push(area ? `/relive?area=${area}` : '/relive')}
+            />
+          ) : null}
+          {area && told.length > 1 ? <ThenAndNow then={told[0]} now={told[told.length - 1]} today={today} onOpen={open} /> : null}
+          {!area && years.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 24 }}>
+              {years.map(year => (
+                <TextAction key={year} label={`Your ${year}`} onPress={() => router.push(`/year/${year}`)} accessibilityHint="Opens the year as one long thread" />
+              ))}
+            </View>
+          ) : null}
+          {!area && waiting.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 16, rowGap: 14 }}>
+              <AppText variant="label">
+                {waiting.length === 1 ? 'One photo has no why yet.' : `${waiting.length} photos have no why yet.`}
+              </AppText>
+              <TextAction label="Say one now" onPress={sayOne} />
+            </View>
+          ) : null}
+          {months.length >= MONTHS_TO_JUMP ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -screenPadding }} contentContainerStyle={{ paddingHorizontal: screenPadding, gap: 22 }}>
+              {months.map(({ month, index }) => (
+                <TextAction
+                  key={month}
+                  label={[MONTHS[Number(month.slice(5)) - 1].slice(0, 3), month.slice(0, 4) !== today.slice(0, 4) && month.slice(0, 4)].filter(Boolean).join(' ')}
+                  accessibilityLabel={`Go to ${formatMonth(month, today)}`}
+                  onPress={() => list.current?.scrollToIndex({ index, animated: false })}
+                  tone="quiet"
+                />
+              ))}
+            </ScrollView>
+          ) : null}
+        </>
+      )}
+    </View>
+  );
 
-  const chooseDay = (): void => {
-    setTrouble(null);
-    pickDate(clock.today, clock.today)
-      .then(day => {
-        if (!day || leaving.current) return;
-        leaving.current = true;
-        router.replace(`/day/${day}` as Href);
-      })
-      .catch(e => {
-        console.warn('Could not open the calendar', e);
-        setTrouble("The calendar didn't open. Try again.");
-      });
-  };
-
-  const rows: { key: string; label: string; month: string | null }[] = [
-    { key: 'newest', label: 'From today', month: null },
-    ...months.map(month => ({ key: month, label: monthLabel(month, clock.today), month })),
-  ];
+  const nothing = wanted
+    ? 'Nothing with those words.'
+    : entries.length > 0
+      ? `Nothing under ${areaName} yet.`
+      : 'Your days will hang here, once you keep one.';
 
   return (
     <Screen>
-      <TopBar label="Close" onPress={close}>
-        <TextAction label="Choose a day" onPress={chooseDay} tone="quiet" />
-      </TopBar>
-      <ScrollView
-        contentContainerStyle={{ paddingTop: 16, paddingHorizontal: screenPadding, paddingBottom: 64 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <AppText variant="display">Look back</AppText>
-        {years.length > 0 ? (
-          <View style={{ paddingTop: 28 }}>
-            {years.map(year => (
-              <PressableFade
-                key={year}
-                onPress={() => openYear(year)}
-                accessibilityRole="button"
-                accessibilityHint="Opens the year as a carousel"
-                style={{ minHeight: 52, justifyContent: 'center' }}
-              >
-                <AppText variant="lead">{`Your ${year}`}</AppText>
-              </PressableFade>
-            ))}
-          </View>
-        ) : null}
-        <View accessibilityRole="radiogroup" style={{ paddingTop: 40, gap: 21 }}>
-          <ChoiceRow selected={areaId === null} onPress={() => setAreaId(null)}>
-            Everything
-          </ChoiceRow>
-          {areas.map(area => (
-            <ChoiceRow
-              key={area.id}
-              selected={areaId === area.id}
-              dotColor={colors[area.id]}
-              onPress={() => setAreaId(area.id)}
-            >
-              {`Only ${area.name}`}
-            </ChoiceRow>
-          ))}
-        </View>
-        <AppText variant="label" style={{ paddingTop: 48, paddingBottom: 12 }}>
-          Start from
-        </AppText>
-        <TroubleLine>{trouble}</TroubleLine>
-        {rows.map(row => (
-          <PressableFade
-            key={row.key}
-            onPress={() => show(row.month)}
-            accessibilityRole="button"
-            accessibilityLabel={row.label}
-            style={{ minHeight: 52, justifyContent: 'center' }}
-          >
-            <AppText variant="lead">{row.label}</AppText>
-          </PressableFade>
-        ))}
-      </ScrollView>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: screenPadding, paddingTop: 20, paddingBottom: 16 }}>
+        <TextAction
+          label={searching ? 'Close search' : 'Search'}
+          onPress={() => {
+            setSearching(!searching);
+            setQuery('');
+          }}
+          tone="quiet"
+        />
+        <TextAction label="Calendar" onPress={() => router.push('/calendar')} tone="quiet" />
+      </View>
+      <View style={{ flex: 1 }}>
+        <FlatList
+          ref={list}
+          data={rows}
+          keyExtractor={row => row.key}
+          renderItem={({ item }) => (
+            <View style={{ paddingHorizontal: screenPadding }}>
+              {item.kind === 'month' ? (
+                <AppText variant="lead" accessibilityRole="header" style={{ paddingTop: 28, paddingBottom: 6 }}>
+                  {formatMonth(item.month, today)}
+                </AppText>
+              ) : (
+                <EntryRow entry={item.entry} title={dayInMonth(item.entry, today)} onPress={open} onPeek={setPeek} onPeekEnd={endPeek} />
+              )}
+            </View>
+          )}
+          initialNumToRender={8}
+          onScrollToIndexFailed={reach}
+          ListHeaderComponent={header}
+          ListEmptyComponent={
+            <AppText variant="lead" ink="quiet" style={{ paddingHorizontal: screenPadding, paddingTop: 28 }}>
+              {nothing}
+            </AppText>
+          }
+          contentContainerStyle={{ paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        />
+      </View>
+      <Tabs current="back" />
+      {peek ? <Peek entry={peek} today={today} /> : null}
     </Screen>
   );
 }

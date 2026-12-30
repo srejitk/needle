@@ -1,4 +1,4 @@
-import type { AreaId, ThreadEntry } from '../../db/types';
+import type { AreaId } from '../../db/types';
 import type { Moment, PlainDay, YearMonth } from '../yearReview';
 import { arrangePrints, layoutMonth, posterLayout, threadDrift, threadPathAcross, type Lanes } from '../yearStrip';
 
@@ -6,8 +6,7 @@ const lanes: Lanes = { above: 320, below: 360, maxPrint: 265, fontScale: 1 };
 const day = (n: number): string => `2026-05-${String(n).padStart(2, '0')}`;
 
 function moment(n: number, over: Partial<Moment> = {}): Moment {
-  const entry = { id: `c${n}`, areaId: 'love', note: 'x' } as ThreadEntry;
-  return { key: `c${n}`, date: day(n), entry, text: 'Called Mira on the walk to the station.', photos: [], ...over };
+  return { key: `c${n}`, date: day(n), areaId: 'love', areaName: 'Love', told: true, text: 'Called Mira on the walk to the station.', photos: [], ...over };
 }
 const pictured = (n: number, sizes: [number, number][]): Moment =>
   moment(n, { photos: sizes.map(([width, height], i) => ({ id: `p${n}${i}`, width, height }) as Moment['photos'][0]) });
@@ -17,9 +16,9 @@ const may = (moments: Moment[], plain: PlainDay[] = []): YearMonth => ({ key: '2
 const mixed = [
   pictured(2, [[1600, 1200], [900, 1600], [1200, 1200]]),
   moment(4),
-  moment(9, { key: 'day', entry: null, text: 'Did nothing. Lovely.' }),
+  moment(9, { key: 'day', areaId: null, text: 'Did nothing. Lovely.' }),
   pictured(12, [[900, 1600]]),
-  moment(15, { entry: null, text: 'w '.repeat(300) }),
+  moment(15, { areaId: null, text: 'w '.repeat(300) }),
   moment(21),
   pictured(28, [[1600, 900], [1600, 900]]),
 ];

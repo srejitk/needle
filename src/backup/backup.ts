@@ -1,19 +1,26 @@
 import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { AUTO_COPY_KEY } from '../db/queries/settings';
+import { MOVE_TO_JOURNAL } from '../db/journal';
+import { PHONE_KEYS } from '../db/queries/settings';
 import { todayString } from '../logic/dates';
 import { PHOTOS_DIR } from '../photos/photoUri';
+import { VOICE_DIR } from '../voice/voiceFiles';
 import {
   BACKUP_FORMAT,
+  JOURNAL_FORMAT,
   MANIFEST_NAME,
   PHOTO_FOLDER,
   TABLES,
   TABLE_NAMES,
+  VOICE_FOLDER,
+  countKept,
   parseManifest,
   photoFiles,
+  voiceFiles,
   type Manifest,
   type Row,
+  type TableName,
 } from './manifest';
 import { oneAtATime } from './oneAtATime';
 import { ZipWriter, readZipEntries, readZipEntry, type ByteSource } from './zip';
@@ -29,21 +36,37 @@ function workFolder(): Directory {
   return folder;
 }
 
+/** What was taken off stays out of a copy, so bringing one back can't bring it back too. */
+const GONE = 'SELECT id FROM entries WHERE deleted_at IS NOT NULL';
+const GONE_PHOTOS = `SELECT id FROM entry_photos WHERE deleted_at IS NOT NULL OR entry_id IN (${GONE})`;
+const GONE_DAY = `'day-' || log_date || '-' || (SELECT value FROM settings WHERE key = 'person_id') IN (${GONE})`;
+const STILL_KEPT: Partial<Record<TableName, string>> = {
+  checkins: `WHERE id NOT IN (${GONE})`,
+  photos: `WHERE id NOT IN (${GONE_PHOTOS}) AND checkin_id NOT IN (${GONE})`,
+  day_notes: `WHERE NOT ${GONE_DAY}`,
+  day_photos: `WHERE id NOT IN (${GONE_PHOTOS})`,
+  entries: 'WHERE deleted_at IS NULL',
+  entry_photos: 'WHERE deleted_at IS NULL AND entry_id IN (SELECT id FROM entries WHERE deleted_at IS NULL)',
+  voice_notes: 'WHERE deleted_at IS NULL AND entry_id IN (SELECT id FROM entries WHERE deleted_at IS NULL)',
+  entry_areas: 'WHERE entry_id IN (SELECT id FROM entries WHERE deleted_at IS NULL)',
+};
+
 async function readTables(db: SQLiteDatabase): Promise<Manifest> {
   const manifest = { format: BACKUP_FORMAT } as Manifest;
   for (const table of TABLE_NAMES) {
-    manifest[table] = await db.getAllAsync<Row>(`SELECT ${Object.keys(TABLES[table]).join(', ')} FROM ${table}`);
+    manifest[table] = await db.getAllAsync<Row>(
+      `SELECT ${Object.keys(TABLES[table]).join(', ')} FROM ${table} ${STILL_KEPT[table] ?? ''}`,
+    );
   }
   // Which folder this phone copies to means nothing on another one.
-  manifest.settings = manifest.settings.filter(row => row.key !== AUTO_COPY_KEY);
+  manifest.settings = manifest.settings.filter(row => !PHONE_KEYS.includes(String(row.key)));
   return manifest;
 }
 
 /** Whether there is anything a copy would keep. */
 export async function hasAnythingKept(db: SQLiteDatabase): Promise<boolean> {
   const row = await db.getFirstAsync<{ found: number }>(
-    `SELECT EXISTS (SELECT 1 FROM checkins) OR EXISTS (SELECT 1 FROM day_notes)
-       OR EXISTS (SELECT 1 FROM day_photos) AS found`,
+    'SELECT EXISTS (SELECT 1 FROM entries WHERE deleted_at IS NULL) AS found',
   );
   return row?.found === 1;
 }
@@ -60,6 +83,10 @@ export async function writeBackup(db: SQLiteDatabase, file: File): Promise<void>
       // A lost picture should not cost them the rest of the thread.
       if (photo.exists) await zip.add(PHOTO_FOLDER + name, await photo.bytes());
     }
+    for (const name of voiceFiles(manifest)) {
+      const voice = new File(Paths.document, VOICE_DIR, name);
+      if (voice.exists) await zip.add(VOICE_FOLDER + name, await voice.bytes());
+    }
     await zip.finish();
   } finally {
     handle.close();
@@ -75,8 +102,8 @@ export async function exportBackup(db: SQLiteDatabase): Promise<void> {
 }
 
 export interface ReadyBackup {
-  /** How many check-ins it holds. */
-  moments: number;
+  /** How many entries it holds. */
+  entries: number;
   /** Replaces everything in the app with the backup. */
   restore: (db: SQLiteDatabase) => Promise<void>;
   discard: () => void;
@@ -95,15 +122,17 @@ function sourceOf(handle: FileHandle): ByteSource {
 async function writeTables(db: SQLiteDatabase, manifest: Manifest): Promise<void> {
   await db.withTransactionAsync(async () => {
     for (const table of [...TABLE_NAMES].reverse()) {
-      if (table === 'settings') await db.runAsync('DELETE FROM settings WHERE key <> ?', [AUTO_COPY_KEY]);
-      else await db.runAsync(`DELETE FROM ${table}`);
+      if (table === 'settings') {
+        await db.runAsync(`DELETE FROM settings WHERE key NOT IN (${PHONE_KEYS.map(() => '?').join(', ')})`, PHONE_KEYS);
+      } else await db.runAsync(`DELETE FROM ${table}`);
     }
     for (const table of TABLE_NAMES) {
       const columns = Object.keys(TABLES[table]);
       const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`;
-      const rows = manifest[table].filter(row => table !== 'settings' || row.key !== AUTO_COPY_KEY);
+      const rows = manifest[table].filter(row => table !== 'settings' || !PHONE_KEYS.includes(String(row.key)));
       for (const row of rows) await db.runAsync(sql, columns.map(c => row[c]));
     }
+    if (manifest.format < JOURNAL_FORMAT) for (const sql of MOVE_TO_JOURNAL) await db.execAsync(sql);
   });
 }
 
@@ -134,27 +163,41 @@ export async function openBackup(): Promise<ReadyBackup | null> {
       const manifestEntry = entries.get(MANIFEST_NAME);
       if (!manifestEntry) throw new Error('Not a Needle backup');
       const manifest = parseManifest(new TextDecoder().decode(await readZipEntry(source, manifestEntry)));
-      const names: string[] = [];
-      for (const name of photoFiles(manifest)) {
-        const entry = entries.get(PHOTO_FOLDER + name);
-        if (!entry) continue;
-        const file = new File(incoming, name);
-        file.create({ overwrite: true });
-        await file.write(await readZipEntry(source, entry));
-        names.push(name);
+      const folders = [
+        { dir: PHOTOS_DIR, prefix: PHOTO_FOLDER, names: photoFiles(manifest) },
+        { dir: VOICE_DIR, prefix: VOICE_FOLDER, names: voiceFiles(manifest) },
+      ];
+      const arrived = new Set<string>();
+      for (const { prefix, names } of folders) {
+        for (const name of names) {
+          const entry = entries.get(prefix + name);
+          if (!entry) continue;
+          const file = new File(incoming, name);
+          file.create({ overwrite: true });
+          await file.write(await readZipEntry(source, entry));
+          arrived.add(name);
+        }
       }
       return {
-        moments: manifest.checkins.length,
+        entries: countKept(manifest),
         discard,
         restore: db => oneAtATime(async () => {
-          const photos = new Directory(Paths.document, PHOTOS_DIR);
-          if (!photos.exists) photos.create({ intermediates: true });
-          const before = photos.list().map(f => f.name);
-          // Pictures first: ids are unique, so until the tables change these are only spare files.
-          for (const name of names) await new File(incoming, name).move(new File(photos, name), { overwrite: true });
+          const places = folders.map(({ dir, names }) => {
+            const folder = new Directory(Paths.document, dir);
+            if (!folder.exists) folder.create({ intermediates: true });
+            return { folder, names, before: folder.list().map(f => f.name) };
+          });
+          // Files first: names are unique, so until the tables change these are only spare files.
+          for (const { folder, names } of places) {
+            for (const name of names) {
+              if (arrived.has(name)) await new File(incoming, name).move(new File(folder, name), { overwrite: true });
+            }
+          }
           await writeTables(db, manifest);
-          const wanted = new Set(photoFiles(manifest));
-          for (const name of before) if (!wanted.has(name)) new File(photos, name).delete();
+          for (const { folder, names, before } of places) {
+            const wanted = new Set(names);
+            for (const name of before) if (!wanted.has(name)) new File(folder, name).delete();
+          }
           discard();
         }),
       };

@@ -33,3 +33,21 @@ describe('app config', () => {
     expect(() => load('1.0.0-beta.1')).toThrow();
   });
 });
+
+it('asks the photo picker for places without touching anything else in the activity', () => {
+  const { askForPlaces } = require('../plugins/withPhotoPlaces');
+  const activity = 'package x\n\nimport android.os.Build\nimport android.os.Bundle\n\nclass MainActivity : ReactActivity() {\n  fun a() {}\n}\n';
+  const changed = askForPlaces(activity);
+  expect(changed).toContain('import android.content.Intent\nimport android.os.ext.SdkExtensions\nimport android.os.Build\n');
+  expect(changed).toContain('REQUEST_LOCATION_METADATA_ACCESS", true)');
+  expect(changed).toContain('  fun a() {}\n}\n');
+  expect(askForPlaces(changed)).toBe(changed);
+  expect(() => askForPlaces('class Other')).toThrow('does not look as expected');
+});
+
+it('can record a voice note, and cannot take pictures or play in the background', () => {
+  const options = Object.fromEntries(base.plugins.filter(Array.isArray));
+  // `false` here would block the microphone for the whole app.
+  expect(options['expo-image-picker']).not.toHaveProperty('microphonePermission');
+  expect(options['expo-audio']).toMatchObject({ recordAudioAndroid: true, enableBackgroundPlayback: false });
+});

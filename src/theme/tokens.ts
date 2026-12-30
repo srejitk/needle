@@ -8,6 +8,8 @@ export interface Palette {
   hairline: string;
   rule: string;
   print: string;
+  /** A slip of paper with words on it. Stone reads on it in both schemes. */
+  paper: string;
   pillBorder: string;
   pillBorderDisabled: string;
   knotStroke: string;
@@ -34,6 +36,7 @@ const light: Palette = {
   hairline: '#E2DDD5',
   rule: '#D4CEC4',
   print: '#FAF8F4',
+  paper: '#FAF8F4',
   pillBorder: '#8C877F',
   pillBorderDisabled: '#E2DDD5',
   // The empty-thread knot outline (stone at 55%).
@@ -57,6 +60,7 @@ const dark: Palette = {
   hairline: '#33373A',
   rule: '#45494C',
   print: '#DAD5CB',
+  paper: '#26292B',
   pillBorder: '#74787A',
   pillBorderDisabled: '#33373A',
   knotStroke: 'rgba(228, 223, 214, 0.55)',
@@ -101,6 +105,7 @@ export type TextVariant =
   | 'lead'
   | 'body'
   | 'quote'
+  | 'quoteSmall'
   | 'small'
   | 'smallItalic'
   | 'label'
@@ -123,6 +128,8 @@ export const typeScale: Record<TextVariant, TextStyle> = {
   body: { fontFamily: fontFamilies.display, fontSize: 19, lineHeight: 27 },
   // A person's own words, set loose from any card.
   quote: { fontFamily: fontFamilies.displayItalic, fontSize: 25, lineHeight: 34 },
+  // The same, where there is more of it or less room.
+  quoteSmall: { fontFamily: fontFamilies.displayItalic, fontSize: 19, lineHeight: 28 },
   // Hints and quiet notes.
   small: { fontFamily: fontFamilies.displayRegular, fontSize: 16, lineHeight: 24 },
   smallItalic: { fontFamily: fontFamilies.displayItalic, fontSize: 16, lineHeight: 24 },
@@ -140,6 +147,7 @@ export const variantInk: Record<TextVariant, 'stone' | 'quiet'> = {
   lead: 'stone',
   body: 'stone',
   quote: 'stone',
+  quoteSmall: 'stone',
   small: 'quiet',
   smallItalic: 'quiet',
   label: 'quiet',
@@ -155,6 +163,7 @@ export const lineHeights = {
   lead: 30,
   body: 27,
   quote: 34,
+  quoteSmall: 28,
   small: 24,
   smallItalic: 24,
   label: 20,

@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDB, initDB } from './client';
+import { CREATE_JOURNAL, MOVE_TO_JOURNAL, checkTheMove, saveSnapshot } from './journal';
 import {
   CREATE_AREAS,
   CREATE_EFFORTS,
@@ -20,6 +21,10 @@ import {
 interface Migration {
   version: number;
   up: string[];
+  /** Runs before the transaction, and only when there is a database to upgrade. */
+  before?: (db: SQLiteDatabase) => Promise<void>;
+  /** Runs last inside the transaction. Throwing undoes this migration. */
+  check?: (db: SQLiteDatabase) => Promise<void>;
 }
 
 export const MIGRATIONS: Migration[] = [
@@ -50,6 +55,13 @@ export const MIGRATIONS: Migration[] = [
     version: 4,
     up: [CREATE_DAY_PHOTOS, ...CREATE_DAY_PHOTO_INDEXES],
   },
+  {
+    // The old tables stay as they were for two more releases.
+    version: 5,
+    before: saveSnapshot,
+    up: [...CREATE_JOURNAL, ...MOVE_TO_JOURNAL],
+    check: checkTheMove,
+  },
 ];
 
 async function getCurrentVersion(db: SQLiteDatabase): Promise<number> {
@@ -62,10 +74,12 @@ export async function runMigrations(db: SQLiteDatabase = getDB()): Promise<void>
   const pending = MIGRATIONS.filter(m => m.version > currentVersion);
 
   for (const m of pending) {
+    if (currentVersion > 0) await m.before?.(db);
     await db.withTransactionAsync(async () => {
       for (const sql of m.up) {
         await db.execAsync(sql);
       }
+      await m.check?.(db);
       // PRAGMA does not accept bound parameters; version is a trusted integer.
       await db.execAsync(`PRAGMA user_version = ${m.version}`);
     });

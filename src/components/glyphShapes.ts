@@ -1,20 +1,10 @@
 import type { AreaId } from '../db/types';
 
-export const LEAF = 'M3 15 C2.5 8 7 3 15 3 C15 11 11 15.5 3 15Z';
-
-/** The area shapes as plain SVG on the 18x18 grid, for the home screen widget, which React can't draw in. */
-const SHAPES: Record<AreaId, string> = {
-  work: '<rect x="3" y="3" width="12" height="12" rx="3.5"/>',
-  love: '<circle cx="9" cy="9" r="6"/>',
-  health: `<path d="${LEAF}"/>`,
-  money: '<rect x="5" y="5" width="8" height="8" transform="rotate(45 9 9)"/>',
+/** Every area's shape as one path on the 18x18 grid, and a plain ring for an entry without an area. */
+export const GLYPHS: Record<AreaId | 'none', string> = {
+  work: 'M6.5 3H11.5A3.5 3.5 0 0 1 15 6.5V11.5A3.5 3.5 0 0 1 11.5 15H6.5A3.5 3.5 0 0 1 3 11.5V6.5A3.5 3.5 0 0 1 6.5 3Z',
+  love: 'M3 9A6 6 0 1 0 15 9A6 6 0 1 0 3 9Z',
+  health: 'M3 15C2.5 8 7 3 15 3C15 11 11 15.5 3 15Z',
+  money: 'M9 3.34L14.66 9L9 14.66L3.34 9Z',
+  none: 'M5.5 9A3.5 3.5 0 1 0 12.5 9A3.5 3.5 0 1 0 5.5 9Z',
 };
-
-export function glyphSvg(area: AreaId, color: string, variant: 'filled' | 'active' | 'outline' | 'faint'): string {
-  const paint =
-    variant === 'filled'
-      ? `fill="${color}"`
-      : `fill="none" stroke="${color}" stroke-width="${variant === 'active' ? 2.2 : 1.5}" stroke-linejoin="round"`;
-  const opacity = variant === 'faint' ? ' opacity="0.65"' : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18"><g ${paint}${opacity}>${SHAPES[area]}</g></svg>`;
-}

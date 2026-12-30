@@ -53,7 +53,7 @@ export const MonthPage = memo(function MonthPage({ strip, height, threadY, swing
           />
         ))}
         {placed.map(p =>
-          p.moment.entry ? null : (
+          p.moment.areaId ? null : (
             <Circle
               key={p.moment.key}
               cx={p.knotX}
@@ -82,7 +82,7 @@ export const MonthPage = memo(function MonthPage({ strip, height, threadY, swing
         />
       ))}
       {placed.map(p =>
-        p.moment.entry ? (
+        p.moment.areaId ? (
           <View
             key={p.moment.key}
             pointerEvents="none"
@@ -90,7 +90,7 @@ export const MonthPage = memo(function MonthPage({ strip, height, threadY, swing
             importantForAccessibility="no-hide-descendants"
             style={{ position: 'absolute', left: p.knotX - KNOT / 2, top: yAt(p.knotX) - KNOT / 2 }}
           >
-            <AreaGlyph area={p.moment.entry.areaId} size={KNOT} />
+            <AreaGlyph area={p.moment.areaId} size={KNOT} />
           </View>
         ) : null,
       )}

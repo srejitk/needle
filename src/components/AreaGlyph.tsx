@@ -1,43 +1,28 @@
 import type { ReactElement } from 'react';
-import Svg, { Circle, Path, Rect, type PathProps } from 'react-native-svg';
+import Svg, { Path, type PathProps } from 'react-native-svg';
 import type { AreaId } from '../db/types';
 import { useColors } from '../theme/useTheme';
-import { LEAF } from './glyphShapes';
-
-export type GlyphVariant = 'filled' | 'outline' | 'active' | 'faint';
+import { GLYPHS } from './glyphShapes';
 
 interface Props {
-  area: AreaId;
+  /** Null for an entry without an area: a plain ring. */
+  area: AreaId | null;
   size?: number;
-  variant?: GlyphVariant;
+  outline?: boolean;
 }
 
-/** An area's shape alone, on the 18x18 grid used in the Paper designs. For drawing inside another Svg. */
-export function GlyphShape({ area, paint }: { area: AreaId; paint: Pick<PathProps, 'fill' | 'stroke' | 'strokeWidth' | 'strokeLinejoin'> }): ReactElement {
-  switch (area) {
-    case 'work':
-      return <Rect x={3} y={3} width={12} height={12} rx={3.5} {...paint} />;
-    case 'love':
-      return <Circle cx={9} cy={9} r={6} {...paint} />;
-    case 'health':
-      return <Path d={LEAF} {...paint} />;
-    case 'money':
-      return <Rect x={5} y={5} width={8} height={8} transform="rotate(45 9 9)" {...paint} />;
-  }
+/** An area's shape alone, on the 18x18 grid. For drawing inside another Svg. */
+export function GlyphShape({ area, paint }: { area: AreaId; paint: Pick<PathProps, 'fill'> }): ReactElement {
+  return <Path d={GLYPHS[area]} {...paint} />;
 }
 
-export function AreaGlyph({ area, size = 12, variant = 'filled' }: Props): ReactElement {
+export function AreaGlyph({ area, size = 12, outline = false }: Props): ReactElement {
   const colors = useColors();
-  const color = colors[area];
-  const filled = variant === 'filled';
-  const paint = filled
-    ? { fill: color }
-    : { fill: 'none', stroke: color, strokeWidth: variant === 'active' ? 2.2 : 1.5, strokeLinejoin: 'round' as const };
-  const opacity = variant === 'faint' ? 0.7 : 1;
-
+  const color = area ? colors[area] : colors.pillBorder;
+  const fill = !area ? colors.linen : outline ? 'none' : color;
   return (
-    <Svg width={size} height={size} viewBox="0 0 18 18" opacity={opacity}>
-      <GlyphShape area={area} paint={paint} />
+    <Svg width={size} height={size} viewBox="0 0 18 18">
+      <Path d={GLYPHS[area ?? 'none']} fill={fill} stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
     </Svg>
   );
 }

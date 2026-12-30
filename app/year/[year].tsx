@@ -1,4 +1,4 @@
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
 import { PixelRatio, View, useWindowDimensions, type FlatList, type LayoutChangeEvent, type ListRenderItemInfo } from 'react-native';
 import Animated, {
@@ -20,28 +20,23 @@ import { TroubleLine } from '../../src/components/TroubleLine';
 import { STRIP_FONT_SCALE } from '../../src/components/YearMoment';
 import { CoverPage, MonthPage } from '../../src/components/YearPages';
 import { POSTER, YearPoster } from '../../src/components/YearPoster';
-import { getDB } from '../../src/db/client';
-import { getEntriesBetween } from '../../src/db/queries/checkins';
-import { getNotesBetween } from '../../src/db/queries/dayNotes';
-import { getDayPhotosBetween } from '../../src/db/queries/dayPhotos';
-import { getPhotosBetween } from '../../src/db/queries/photos';
+import { useAreaNames } from '../../src/hooks/useAreaNames';
 import { useClock } from '../../src/hooks/useClock';
-import { groupByCheckin, groupByDay } from '../../src/logic/photos';
+import { useLeave } from '../../src/hooks/useLeave';
 import {
   areasByDay,
   coverPhotos,
+  entriesOf,
   parseYear,
-  yearBounds,
   yearMonths,
   type Moment,
-  type YearData,
 } from '../../src/logic/yearReview';
 import { layoutMonth, posterLayout, type MonthStrip } from '../../src/logic/yearStrip';
 import { sharePicture } from '../../src/photos/sharePicture';
+import { useJournalStore } from '../../src/store/useJournalStore';
 import { screenPadding, spacing } from '../../src/theme/tokens';
 import { useColors } from '../../src/theme/useTheme';
 
-const NOTHING: YearData = { entries: [], photosByCheckin: {}, notes: {}, dayPhotos: {} };
 /** The cover leaves the first month showing at the edge, so it is clear which way to go. */
 const COVER_SHARE = 0.88;
 /** The thread runs a little above the middle: what hangs is taller than what stands. */
@@ -54,18 +49,6 @@ const PICTURE = { width: 1080, height: 1920 };
 
 type Page = { kind: 'cover'; key: string } | { kind: 'end'; key: string } | { kind: 'month'; key: string; strip: MonthStrip };
 
-async function readYear(year: number): Promise<YearData> {
-  const { from, before } = yearBounds(year);
-  const db = getDB();
-  const [entries, photos, notes, dayPhotos] = await Promise.all([
-    getEntriesBetween(db, from, before),
-    getPhotosBetween(db, from, before),
-    getNotesBetween(db, from, before),
-    getDayPhotosBetween(db, from, before),
-  ]);
-  return { entries, photosByCheckin: groupByCheckin(photos), notes, dayPhotos: groupByDay(dayPhotos) };
-}
-
 /** A year as one long strip to pull through: the thread sideways, with what was kept hanging from it. */
 export default function YearScreen(): ReactElement {
   const params = useLocalSearchParams<{ year: string }>();
@@ -76,8 +59,9 @@ export default function YearScreen(): ReactElement {
   const colors = useColors();
   const reduceMotion = useReducedMotion();
   const { width: screenWidth } = useWindowDimensions();
-  const [data, setData] = useState<YearData | null>(null);
-  const [trouble, setTrouble] = useState<string | null>(null);
+  const names = useAreaNames();
+  const entries = useJournalStore(s => s.entries);
+  const data = useMemo(() => (year === null ? [] : entriesOf(year, entries)), [year, entries]);
   const [height, setHeight] = useState(0);
   const [current, setCurrent] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -87,30 +71,6 @@ export default function YearScreen(): ReactElement {
   const scrollX = useSharedValue(0);
   const swing = useSharedValue(0);
 
-  // On every focus, so a memory edited from here comes back changed.
-  useFocusEffect(
-    useCallback(() => {
-      if (year === null) {
-        setTrouble("That year isn't on your thread.");
-        return;
-      }
-      let cancelled = false;
-      readYear(year)
-        .then(found => {
-          if (cancelled) return;
-          setTrouble(null);
-          setData(found);
-        })
-        .catch(e => {
-          console.warn('Could not read the year', e);
-          if (!cancelled) setTrouble("Your year didn't open. Close this and try again.");
-        });
-      return () => {
-        cancelled = true;
-      };
-    }, [year]),
-  );
-
   // A hidden screen can measure as nothing. Taking that would drop the strip, and its place with it.
   const measure = (e: LayoutChangeEvent): void => {
     const next = Math.round(e.nativeEvent.layout.height);
@@ -118,8 +78,8 @@ export default function YearScreen(): ReactElement {
   };
 
   const threadY = Math.round(height * THREAD_AT);
-  const areas = useMemo(() => areasByDay(data ?? NOTHING), [data]);
-  const cover = useMemo(() => coverPhotos(data ?? NOTHING), [data]);
+  const areas = useMemo(() => areasByDay(data), [data]);
+  const cover = useMemo(() => coverPhotos(data), [data]);
   const picture = useMemo(() => posterLayout(areas, year ?? 0, clock.today), [areas, year, clock.today]);
   const pages = useMemo<Page[]>(() => {
     const lanes = {
@@ -130,10 +90,10 @@ export default function YearScreen(): ReactElement {
     };
     return [
       { kind: 'cover', key: 'cover' },
-      ...yearMonths(data ?? NOTHING).map((m): Page => ({ kind: 'month', key: m.key, strip: layoutMonth(m, lanes) })),
+      ...yearMonths(data, names).map((m): Page => ({ kind: 'month', key: m.key, strip: layoutMonth(m, lanes) })),
       { kind: 'end', key: 'end' },
     ];
-  }, [data, height, threadY, screenWidth]);
+  }, [data, names, height, threadY, screenWidth]);
 
   const coverWidth = Math.round(Math.min(480, screenWidth * COVER_SHARE));
   // Where each page starts, and where the last one ends.
@@ -190,18 +150,8 @@ export default function YearScreen(): ReactElement {
     if (index >= 0) goTo(offsets[index]);
   };
 
-  const leaving = useRef(false);
-  const close = (): void => {
-    if (leaving.current) return;
-    leaving.current = true;
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
-  };
-  const open = useCallback(
-    (moment: Moment) =>
-      router.push((moment.entry ? `/memory/${moment.entry.id}?from=year` : `/kept/${moment.date}?from=year`) as Href),
-    [router],
-  );
+  const close = useLeave();
+  const open = useCallback((moment: Moment) => router.push(`/entry/${moment.key}`), [router]);
 
   const share = (): void => {
     if (sharing || !poster.current) return;
@@ -264,15 +214,11 @@ export default function YearScreen(): ReactElement {
   return (
     <Screen>
       <TopBar label="Close" onPress={close} />
-      {trouble ? (
-        <View style={{ paddingHorizontal: screenPadding, paddingTop: 16 }}>
-          <TroubleLine>{trouble}</TroubleLine>
-        </View>
-      ) : data && areas.size === 0 ? (
+      {year === null || areas.size === 0 ? (
         <AppText variant="title" ink="quiet" style={{ paddingHorizontal: screenPadding, paddingTop: 40 }}>
-          {`Nothing on your thread from ${year}.`}
+          {year === null ? "That year isn't on your thread." : `Nothing on your thread from ${year}.`}
         </AppText>
-      ) : data && year !== null ? (
+      ) : (
         <>
           <View style={{ flex: 1 }} onLayout={measure}>
             {height > 0 ? (
@@ -301,7 +247,7 @@ export default function YearScreen(): ReactElement {
             ) : null}
           </View>
         </>
-      ) : null}
+      )}
     </Screen>
   );
 }

@@ -1,0 +1,65 @@
+name: Try it
+
+# Builds a pull request as Needle Dev, an app for testing that sits beside the real one with its own
+# data. It proves that native changes compile, and gives something to install before merging.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/try-it.yml'
+      - 'app.json'
+      - 'app.config.js'
+      - 'package-lock.json'
+      - 'plugins/**'
+
+concurrency:
+  group: try-it-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # No APP_VARIANT, so this is Needle Dev.
+      - run: npx expo prebuild --platform android --no-install
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      # A release build carries its own code, so it runs without a computer.
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain
+
+      - name: Check what was built
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mv android/app/build/outputs/apk/release/app-release.apk needle-dev.apk
+          "$tools/aapt2" dump badging needle-dev.apk > badging.txt
+          grep -E '^(package|targetSdkVersion|uses-permission|native-code)' badging.txt
+          ls -lh needle-dev.apk
+          grep -q "^package: name='com.sreejithk.needle.dev' " badging.txt
+
+      - uses: actions/upload-artifact@v7
+        id: apk
+        with:
+          path: needle-dev.apk
+          # The APK itself, so a phone can open it without unzipping.
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+      - name: Link to the APK
+        env:
+          URL: ${{ steps.apk.outputs.artifact-url }}
+        run: echo "[Download Needle Dev]($URL). You need to be signed in to GitHub." >> "$GITHUB_STEP_SUMMARY"

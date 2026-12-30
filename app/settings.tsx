@@ -1,32 +1,23 @@
 import Constants from 'expo-constants';
-import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { AppState, Linking, ScrollView, View } from 'react-native';
 import { chooseCopyFolder, makeAutoCopy, stopAutoCopy } from '../src/backup/autoCopy';
 import { exportBackup, openBackup, type ReadyBackup } from '../src/backup/backup';
 import { AppText } from '../src/components/AppText';
-import { AreaGlyph } from '../src/components/AreaGlyph';
 import { ChoiceRow } from '../src/components/ChoiceRow';
-import { PressableFade } from '../src/components/PressableFade';
 import { Screen } from '../src/components/Screen';
 import { TextAction } from '../src/components/TextAction';
 import { TimeControl } from '../src/components/TimeControl';
 import { TopBar } from '../src/components/TopBar';
 import { TroubleLine } from '../src/components/TroubleLine';
 import { getDB } from '../src/db/client';
-import { DEFAULT_SETTINGS } from '../src/db/queries/settings';
+import { useLeave } from '../src/hooks/useLeave';
 import type { Settings, ThemeChoice } from '../src/db/types';
 import { getReminderPermission, requestReminderPermission, type ReminderPermission } from '../src/reminders/reminders';
 import { loadAll } from '../src/store/loadAll';
-import { useAreaStore } from '../src/store/useAreaStore';
-import { useDraftStore } from '../src/store/useDraftStore';
-import { useEffortStore } from '../src/store/useEffortStore';
 import { useSettingsStore } from '../src/store/useSettingsStore';
-import { useThreadStore } from '../src/store/useThreadStore';
-import { useTimeFormat } from '../src/time/useTimeFormat';
 import { autoCopyText, parseAutoCopy } from '../src/logic/autoCopy';
 import { todayString } from '../src/logic/dates';
-import { WHOLE_THREAD } from '../src/logic/thread';
 import { screenPadding, spacing } from '../src/theme/tokens';
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
@@ -46,43 +37,11 @@ function Section({ title, children }: { title: string; children: ReactNode }): R
   );
 }
 
-function Efforts(): ReactElement {
-  const router = useRouter();
-  const areas = useAreaStore(s => s.areas);
-  const efforts = useEffortStore(s => s.efforts);
-  const format = useTimeFormat();
-  return (
-    <Section title="Your efforts">
-      {areas.map(area => {
-        const effort = efforts.find(e => e.areaId === area.id);
-        return (
-          <PressableFade
-            key={area.id}
-            onPress={() => router.push(`/effort/${area.id}` as Href)}
-            accessibilityRole="button"
-            accessibilityHint={effort ? 'Edits this effort' : 'Sets up this area'}
-            style={{ flexDirection: 'row', gap: spacing.md, minHeight: 48 }}
-          >
-            <View style={{ paddingTop: 1 }}>
-              <AreaGlyph area={area.id} size={18} variant={effort ? 'filled' : 'outline'} />
-            </View>
-            <View style={{ flex: 1, gap: spacing.xs }}>
-              <AppText variant="label">{effort ? `${area.name} · ${format(effort.defaultTime)}` : area.name}</AppText>
-              <AppText variant="body" ink={effort ? 'stone' : 'quiet'}>
-                {effort ? effort.smallestText : 'Add when you\'re ready'}
-              </AppText>
-            </View>
-          </PressableFade>
-        );
-      })}
-    </Section>
-  );
-}
-
 type Save = <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<void>;
 
-function Nudges({ save }: { save: Save }): ReactElement {
+function EveningReminder({ save }: { save: Save }): ReactElement {
   const remindersOn = useSettingsStore(s => s.settings.remindersOn);
+  const time = useSettingsStore(s => s.settings.reminderTime);
   const [permission, setPermission] = useState<ReminderPermission>('granted');
 
   // Read again on return: they may be coming back from the phone's settings.
@@ -101,62 +60,42 @@ function Nudges({ save }: { save: Save }): ReactElement {
 
   const turnOn = async (): Promise<void> => {
     await save('remindersOn', true);
+    await save('reminderAsked', true);
     try {
       setPermission(await requestReminderPermission());
     } catch (e) {
       console.warn('Could not ask about notifications', e);
     }
   };
+  const turnOff = async (): Promise<void> => {
+    await save('remindersOn', false);
+    await save('reminderAsked', true);
+  };
 
   return (
-    <Section title="Gentle nudges">
+    <Section title="Evening reminder">
       <View accessibilityRole="radiogroup" style={{ gap: 21 }}>
         <ChoiceRow selected={remindersOn} onPress={turnOn}>
-          Yes, around each time
+          Remind me
         </ChoiceRow>
-        <ChoiceRow selected={!remindersOn} onPress={() => save('remindersOn', false)}>
+        <ChoiceRow selected={!remindersOn} onPress={turnOff}>
           No, I'll open it myself
         </ChoiceRow>
       </View>
-      {remindersOn && permission === 'off' ? (
+      {remindersOn ? (
+        <>
+          <TimeControl size="lead" value={time} name="Reminder time" caption="Around" onChange={t => save('reminderTime', t)} />
+          <AppText variant="label">Only on days with nothing kept. It never counts what you missed.</AppText>
+        </>
+      ) : null}
+      {remindersOn && permission !== 'granted' ? (
         <View style={{ gap: spacing.lg }}>
           <AppText variant="label" ink="stone">
-            Your phone is blocking them, so none will arrive.
+            Your phone is blocking it, so none will arrive.
           </AppText>
           <TextAction label="Open the phone's settings" onPress={() => Linking.openSettings()} />
         </View>
       ) : null}
-    </Section>
-  );
-}
-
-function WorkHours({ save }: { save: Save }): ReactElement {
-  const start = useSettingsStore(s => s.settings.workStart);
-  const end = useSettingsStore(s => s.settings.workEnd);
-  const setHours = async (from: string | null, to: string | null): Promise<void> => {
-    await save('workStart', from);
-    await save('workEnd', to);
-  };
-  return (
-    <Section title="Work hours">
-      {start && end ? (
-        <>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xxxl, rowGap: spacing.lg }}>
-            <TimeControl size="lead" value={start} name="Work starts" caption="From" onChange={t => save('workStart', t)} />
-            <TimeControl size="lead" value={end} name="Work ends" caption="To" onChange={t => save('workEnd', t)} />
-          </View>
-          <AppText variant="label">Needle tells you when an effort's time falls inside them.</AppText>
-          <TextAction label="I don't have set hours" onPress={() => setHours(null, null)} tone="quiet" />
-        </>
-      ) : (
-        <>
-          <AppText variant="body">No set hours.</AppText>
-          <TextAction
-            label="Add my hours"
-            onPress={() => setHours(DEFAULT_SETTINGS.workStart, DEFAULT_SETTINGS.workEnd)}
-          />
-        </>
-      )}
     </Section>
   );
 }
@@ -176,8 +115,8 @@ function Look({ save }: { save: Save }): ReactElement {
   );
 }
 
-function moments(count: number): string {
-  return count === 1 ? 'one moment' : `${count} moments`;
+function things(count: number): string {
+  return count === 1 ? 'one thing you kept' : `${count} things you kept`;
 }
 
 /** The copies Needle makes by itself, once a week. */
@@ -267,11 +206,10 @@ function YourThread(): ReactElement {
         // From here the files belong to the restore, even if they leave the screen.
         pending.current = null;
         await ready.restore(getDB());
-        const count = ready.moments;
+        const count = ready.entries;
         setReady(null);
-        useDraftStore.setState({ checkins: {}, efforts: {} });
-        await Promise.all([loadAll(), useThreadStore.getState().setView(WHOLE_THREAD)]);
-        setDone(`Your thread is back, with ${moments(count)}.`);
+        await loadAll();
+        setDone(`Your thread is back, with ${things(count)}.`);
       },
       "The copy couldn't be brought back. Your thread is as it was.",
     );
@@ -285,7 +223,7 @@ function YourThread(): ReactElement {
       {ready ? (
         <View style={{ gap: spacing.xl }}>
           <AppText variant="body">
-            {`This copy holds ${moments(ready.moments)}. Bringing it back replaces everything in Needle now.`}
+            {`This copy holds ${things(ready.entries)}. Bringing it back replaces everything in Needle now.`}
           </AppText>
           <TextAction
             label={busy === 'restoring' ? 'Bringing it back…' : 'Replace everything'}
@@ -297,12 +235,12 @@ function YourThread(): ReactElement {
       ) : (
         <View style={{ gap: spacing.xl }}>
           <AppText variant="label">
-            Needle has no account and no server. Your thread is on this phone, in the phone's own backup if you use one,
-            and in any copy you save.
+            Needle has no account and no server. Your photos, voice and words are on this phone,
+            and in any copy you save. The phone's own backup keeps the words, but not the photos and voice.
           </AppText>
           <TextAction
             label={busy === 'saving' ? 'Saving a copy…' : 'Save a copy'}
-            accessibilityHint="One file with everything in it, photos too"
+            accessibilityHint="One file with everything in it, photos and voice too"
             onPress={save}
             disabled={busy !== null}
           />
@@ -320,10 +258,9 @@ function YourThread(): ReactElement {
 }
 
 export default function SettingsScreen(): ReactElement {
-  const router = useRouter();
+  const close = useLeave();
   const set = useSettingsStore(s => s.set);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const leaving = useRef(false);
 
   const save = useCallback<Save>(
     async (key, value) => {
@@ -338,13 +275,6 @@ export default function SettingsScreen(): ReactElement {
     [set],
   );
 
-  const close = (): void => {
-    if (leaving.current) return;
-    leaving.current = true;
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
-  };
-
   return (
     <Screen>
       <TopBar label="Close" onPress={close} />
@@ -358,11 +288,9 @@ export default function SettingsScreen(): ReactElement {
         showsVerticalScrollIndicator={false}
       >
         <AppText variant="display">Settings</AppText>
-        <Efforts />
-        <Nudges save={save} />
-        <WorkHours save={save} />
-        <Look save={save} />
+        <EveningReminder save={save} />
         <YourThread />
+        <Look save={save} />
         <AppText variant="caption" style={{ paddingTop: 56 }}>
           {`Needle ${Constants.expoConfig?.version ?? ''}`}
         </AppText>

@@ -1,5 +1,7 @@
 # Needle — Implementation research
 
+> Needle became a journal in 0.9.0. **Section 11 describes the app as it is now.** The sections before it are kept for the reasons behind older choices; efforts, check-ins, sizes, nudges and the widget are gone.
+
 Date: 20 October 2026 · Platform: Android only · Design: **D "Just this" (Now) + E "Thread" (life log)**
 Paper file: "Needle — Concepts (Android)" — pages R2 · D Just this, R2 · E Thread (screens 1–7 each).
 
@@ -134,3 +136,33 @@ Reference: [amie.so/calendar](https://amie.so/calendar). A first version copied 
 - It draws a picture, not live text, so `fitWidget` picks the wording and size before drawing. When space is short, the marks go first, then the area's name, then the longer sentence. Screen readers always hear the area.
 - Nothing in `src/widget` that draws may use hooks. The library calls the components as plain functions, and `'use no memo'` keeps the React Compiler away.
 - Android redraws it about once an hour, so "late" can show up to an hour late.
+
+## 11. The journal (0.9.0)
+
+Needle stopped asking for a task a day. It keeps what someone chose to keep, and why.
+
+**What is kept**
+
+- An **entry** is the unit: a day, words or a voice note or both, up to six photos, and perhaps a place and an area. `slow` and `hard` are kinds of entry. A blank day has no row, and nothing counts it.
+- `src/db/journal.ts` holds the tables. Every row has a permanent id, a time of change and a `deleted_at` marker, entries carry a person and a thread, and an area label belongs to a person. No screen uses this yet. It is there so a second phone can be added without moving everything again.
+- **Taking off** sets the marker, so it can be undone. A day later `tidyUp` deletes the files and the words.
+
+**Moving from tasks (migration 5)**
+
+- The old tables are read, never changed. A check-in becomes an entry with the same id, and its task becomes `did`. The day's own words and photos become one entry.
+- The counts are compared inside the transaction. Anything missing throws, and the database stays as it was.
+- Before that, `VACUUM INTO` writes `needle-before-journal.db` beside the database. It is deleted after 30 days.
+- Copies are format 4. Formats 1 to 3 are moved with the same SQL when they are brought back.
+
+**Photos and voice**
+
+- A photo's EXIF gives the day and, if allowed, the place. Android removes the place unless the app asks for it when it opens the picker, and `expo-image-picker` has no option for that. `plugins/withPhotoPlaces.js` adds the request in `MainActivity` (Android 13 and later).
+- Place names are typed by the person. One within 150 metres of a named spot gets the same name. Nothing is looked up online.
+- Voice notes are AAC in an ADTS file, so one cut short by a crash still plays. They stop after five minutes, or when the app is left.
+- Photos and voice stay out of Android's automatic backup, which gives up over 25 MB (`plugins/withFilesOutOfBackup.js`).
+
+**Motion**
+
+- **Everyday screens open still, and things move only when touched.** The thread is a small simulation (`src/logic/rope.ts`) that runs while it is pulled and stops when it rests.
+- Bigger movement is for rare moments: the first thing ever kept, the same date a year on, and marking a day as hard.
+- With reduced motion on, nothing swings.

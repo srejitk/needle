@@ -1,8 +1,8 @@
 # Phone check
 
-Go through this on a real phone before each release. The tests can't see a screen, a home screen or a folder picker.
+Go through this on a real phone before each release. The tests can't see a screen, hear a recording or open a folder picker.
 
-Build from the branch you're about to merge with `npm ci`, `npx expo prebuild --platform android`, then `npm run android`. The middle one matters when a version adds something outside the app itself, like the widget. That installs **Needle Dev**, beside your real Needle and with its own data, so nothing here can touch your entries.
+Build from the branch you're about to merge with `npm ci`, `npx expo prebuild --platform android`, then `npm run android`. The middle one matters when a version adds something outside the app itself such as a permission. That installs **Needle Dev**, beside your real Needle and with its own data, so nothing here can touch your entries.
 
 If something fails, fix it before merging, or write it down in the release notes if people can live with it.
 
@@ -12,26 +12,43 @@ About ten minutes.
 
 **First run and a day**
 
-- [ ] Clear Needle Dev's data, open it and go through the first run. The first effort appears on Now.
-- [ ] Check in with a line and a photo. Both are on the thread.
-- [ ] Remove that check-in, then tap **Put it back**. It returns.
-- [ ] Open yesterday from **Look back** and keep something there.
+- [ ] Clear Needle Dev's data, open it and choose a first photo. It lands on the thread.
+- [ ] Say yes to the evening reminder. The phone asks about notifications.
+- [ ] Add a photo with a few words. Both are on Today and in **Look back**.
+- [ ] Take it off, then tap **Put it back**. It returns.
+- [ ] Keep a slow day, then change it to a hard one. The thread pulls tight.
+- [ ] Open yesterday from the calendar and keep something there.
 - [ ] Open the year and pull it from end to end. It stays smooth.
+- [ ] Close and open Needle Dev. Nothing moves until you touch it.
+
+**Voice**
+
+- [ ] Record a voice note. The phone asks about the microphone the first time, and the wave follows your voice.
+- [ ] Play it. Pause, play again, and let it end.
+- [ ] Leave Needle Dev while recording, then come back. What you said so far is there.
+- [ ] Say no to the microphone. You can still write, and the screen says what to do.
+
+**Photos**
+
+- [ ] Pick a photo from last week. Needle offers to put it on that day.
+- [ ] On Android 13 or later, pick one taken with location on, and allow it. Name the place, then pick another from the same spot. The name is filled in.
+- [ ] Pick three at once. All three are in the entry.
 
 **Your thread is safe**
 
 - [ ] In Settings, tap **Save a copy** and put it in Downloads.
-- [ ] Clear Needle Dev's data, then **Bring a copy back**. The words and photos are all there.
+- [ ] Clear Needle Dev's data, then **Bring a copy back**. The words, photos and voice notes are all there.
 
 **How it looks**
 
-- [ ] Look at Now, a check-in, the thread and Settings in light and in dark.
+- [ ] Look at Today, an entry, **Look back** and Settings in light and in dark.
 - [ ] Set the phone's text to its largest. Nothing is cut off, and every button can still be reached.
-- [ ] Turn on TalkBack. You can find and make a check-in by ear.
+- [ ] Turn on TalkBack. You can add an entry and find it again by ear.
 
-**Nudges**
+**Reminder**
 
-- [ ] Set an effort's time to a few minutes from now and lock the phone. One silent nudge arrives, and a tap opens its check-in.
+- [ ] Set it to a few minutes from now on a day with nothing kept, and lock the phone. One silent notification arrives, and a tap opens Needle.
+- [ ] Do it again, but keep something first. Nothing arrives.
 
 ## When weekly copies or the backup changed
 
@@ -44,17 +61,11 @@ About ten minutes.
 - [ ] Try a folder that syncs, such as one from a cloud app, if the picker offers it.
 - [ ] Try it with a few hundred photos. Needle stays usable while it saves.
 
-## When the widget changed
+## When the database changed
 
-- [ ] Add it from the phone's widget list. The preview looks like the real thing.
-- [ ] It shows the same effort as Now.
-- [ ] Make it as small as it goes, then as large. The words fit each time.
-- [ ] Close Needle Dev fully and tap the widget. The check-in opens, and going back shows Now.
-- [ ] Check in. The widget moves on to the next effort.
-- [ ] Switch the phone to dark, then choose light in Needle's Settings. The widget follows both.
-- [ ] Set the phone's text to its largest. The widget is still readable.
-- [ ] With TalkBack on, it says the area, the effort and what a tap does.
-- [ ] Leave it overnight. In the morning it shows the new day before you open Needle.
+- [ ] Install the last release or an older build as Needle Dev, and add a few entries with photos.
+- [ ] Install this branch over it. Every entry is there, with its day, words and photos.
+- [ ] Bring back a copy made by the older build. Those are there too.
 
 ## After the release
 

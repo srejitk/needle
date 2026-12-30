@@ -2,29 +2,29 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Settings } from '../types';
 
 export const DEFAULT_SETTINGS: Settings = {
-  workStart: '09:00',
-  workEnd: '18:00',
-  remindersOn: true,
-  onboarded: false,
-  letBeDate: null,
   theme: 'system',
-  onboardingDraft: null,
+  remindersOn: false,
+  reminderTime: '21:00',
+  reminderAsked: false,
+  copyAsked: false,
+  onboarded: false,
+  draft: null,
   autoCopy: null,
 };
 
 const KEYS: Record<keyof Settings, string> = {
-  workStart: 'work_start',
-  workEnd: 'work_end',
-  remindersOn: 'reminders_on',
-  onboarded: 'onboarded',
-  letBeDate: 'let_be_date',
   theme: 'theme',
-  onboardingDraft: 'onboarding_draft',
+  remindersOn: 'reminders_on',
+  reminderTime: 'reminder_time',
+  reminderAsked: 'reminder_asked',
+  copyAsked: 'copy_asked',
+  onboarded: 'onboarded',
+  draft: 'draft',
   autoCopy: 'auto_copy',
 };
 
-/** The one setting that is about this phone, so copies leave it out. */
-export const AUTO_COPY_KEY = KEYS.autoCopy;
+/** The settings that are about this phone, so copies leave them out. */
+export const PHONE_KEYS = [KEYS.autoCopy, KEYS.draft, 'snapshot_at'];
 
 const UPSERT =
   'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value';
@@ -36,49 +36,28 @@ interface SettingRow {
 
 function rowsToSettings(rows: SettingRow[]): Settings {
   const map = new Map(rows.map(r => [r.key, r.value]));
-  function flag(key: string, fallback: boolean): boolean {
-    return map.has(key) ? map.get(key) === '1' : fallback;
-  }
-  // Unset hours are stored as an empty value: a missing row would fall back to the default.
-  function hours(key: string, fallback: string | null): string | null {
-    return map.has(key) ? map.get(key) || null : fallback;
-  }
+  const flag = (key: keyof Settings): boolean => map.get(KEYS[key]) === '1';
   const theme = map.get(KEYS.theme);
   return {
-    workStart: hours(KEYS.workStart, DEFAULT_SETTINGS.workStart),
-    workEnd: hours(KEYS.workEnd, DEFAULT_SETTINGS.workEnd),
-    remindersOn: flag(KEYS.remindersOn, DEFAULT_SETTINGS.remindersOn),
-    onboarded: flag(KEYS.onboarded, DEFAULT_SETTINGS.onboarded),
-    letBeDate: map.get(KEYS.letBeDate) ?? DEFAULT_SETTINGS.letBeDate,
     theme: theme === 'light' || theme === 'dark' ? theme : 'system',
-    onboardingDraft: map.get(KEYS.onboardingDraft) ?? null,
+    remindersOn: flag('remindersOn'),
+    reminderTime: map.get(KEYS.reminderTime) ?? DEFAULT_SETTINGS.reminderTime,
+    reminderAsked: flag('reminderAsked'),
+    copyAsked: flag('copyAsked'),
+    onboarded: flag('onboarded'),
+    draft: map.get(KEYS.draft) ?? null,
     autoCopy: map.get(KEYS.autoCopy) ?? null,
   };
 }
 
 export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
-  const rows = await db.getAllAsync<SettingRow>('SELECT key, value FROM settings');
-  return rowsToSettings(rows);
+  return rowsToSettings(await db.getAllAsync<SettingRow>('SELECT key, value FROM settings'));
 }
 
-export async function setSetting<K extends keyof Settings>(
-  db: SQLiteDatabase,
-  key: K,
-  value: Settings[K],
-): Promise<void> {
-  if (value === null && (key === 'workStart' || key === 'workEnd')) {
-    await db.runAsync(UPSERT, [KEYS[key], '']);
-    return;
-  }
+export async function setSetting<K extends keyof Settings>(db: SQLiteDatabase, key: K, value: Settings[K]): Promise<void> {
   if (value === null) {
     await db.runAsync('DELETE FROM settings WHERE key = ?', [KEYS[key]]);
     return;
   }
-  let stored: string;
-  if (typeof value === 'boolean') {
-    stored = value ? '1' : '0';
-  } else {
-    stored = String(value);
-  }
-  await db.runAsync(UPSERT, [KEYS[key], stored]);
+  await db.runAsync(UPSERT, [KEYS[key], typeof value === 'boolean' ? (value ? '1' : '0') : String(value)]);
 }

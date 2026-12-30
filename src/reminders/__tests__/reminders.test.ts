@@ -16,13 +16,7 @@ jest.mock('expo-notifications', () => ({
 }));
 
 const mocked = jest.mocked(Notifications);
-const reminder = (id: string): Reminder => ({
-  id: `nudge:${id}`,
-  effortId: 'e1',
-  logDate: '2026-10-20',
-  at: new Date(2026, 9, 20, 7),
-  title: '10 push-ups',
-});
+const reminder = (id: string): Reminder => ({ id: `nudge:${id}`, at: new Date(2026, 9, 20, 21) });
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -33,27 +27,29 @@ describe('syncReminders', () => {
       { identifier: 'nudge:stale' },
       { identifier: 'someone-else' },
     ] as never);
-    await syncReminders([reminder('keep'), reminder('new')], new Map([['e1', 'Health']]), []);
+    await syncReminders([reminder('keep'), reminder('new')], false);
     expect(mocked.cancelScheduledNotificationAsync.mock.calls).toEqual([['nudge:stale']]);
     expect(mocked.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
     expect(mocked.scheduleNotificationAsync.mock.calls[0][0]).toMatchObject({
       identifier: 'nudge:new',
-      content: { title: '10 push-ups', body: "Health. Whenever you're ready." },
+      content: { title: 'Anything from today?' },
       trigger: { type: 'date', channelId: 'gentle-nudges' },
     });
   });
 
-  it('takes a shown nudge away once its effort moved', async () => {
-    mocked.getPresentedNotificationsAsync.mockResolvedValueOnce([
-      { request: { identifier: 'nudge:e1:2026-10-20T07:00' } },
-      { request: { identifier: 'nudge:e2:2026-10-20T07:00' } },
+  it('takes a shown reminder away once today holds something', async () => {
+    mocked.getPresentedNotificationsAsync.mockResolvedValue([
+      { request: { identifier: 'nudge:evening:2026-10-20T21:00' } },
+      { request: { identifier: 'someone-else' } },
     ] as never);
-    await syncReminders([], new Map(), ['e1']);
-    expect(mocked.dismissNotificationAsync.mock.calls).toEqual([['nudge:e1:2026-10-20T07:00']]);
+    await syncReminders([], false);
+    expect(mocked.dismissNotificationAsync).not.toHaveBeenCalled();
+    await syncReminders([], true);
+    expect(mocked.dismissNotificationAsync.mock.calls).toEqual([['nudge:evening:2026-10-20T21:00']]);
   });
 
   it('skips a call overtaken by a newer one', async () => {
-    await Promise.all([syncReminders([reminder('old')], new Map(), []), syncReminders([reminder('new')], new Map(), [])]);
+    await Promise.all([syncReminders([reminder('old')], false), syncReminders([reminder('new')], false)]);
     expect(mocked.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
     expect(mocked.scheduleNotificationAsync.mock.calls[0][0].identifier).toBe('nudge:new');
   });

@@ -2,7 +2,6 @@ import {
   MAX_TILT,
   PRINT_MAX_SIDE,
   THUMB_MAX_SIDE,
-  extraCount,
   fitPrint,
   photoFileNames,
   targetSize,
@@ -38,14 +37,6 @@ describe('tiltFor', () => {
     const tilts = Array.from({ length: 200 }, (_, i) => tiltFor(`id-${i}`));
     expect(tilts.every(t => t >= -MAX_TILT && t <= MAX_TILT)).toBe(true);
     expect(new Set(tilts).size).toBeGreaterThan(5);
-  });
-});
-
-describe('extraCount', () => {
-  it('counts photos beyond the first', () => {
-    expect(extraCount(0)).toBe(0);
-    expect(extraCount(1)).toBe(0);
-    expect(extraCount(3)).toBe(2);
   });
 });
 

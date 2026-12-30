@@ -18,6 +18,8 @@ interface Props {
   disabled?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** Which edge the words sit on, when they are shorter than the target. */
+  side?: 'start' | 'end';
   /** default: stone text on a thin underline. quiet: quiet text, no underline. */
   tone?: 'default' | 'quiet';
 }
@@ -34,6 +36,7 @@ export function TextAction({
   accessibilityLabel,
   accessibilityHint,
   tone = 'default',
+  side = 'start',
 }: Props): ReactElement {
   const colors = useColors();
   const underlined = tone === 'default' && !disabled;
@@ -53,7 +56,7 @@ export function TextAction({
         minHeight: TARGET_SIZE,
         minWidth: TARGET_SIZE,
         justifyContent: 'center',
-        alignItems: 'flex-start',
+        alignItems: side === 'end' ? 'flex-end' : 'flex-start',
         marginVertical: -(TARGET_SIZE - lineHeight) / 2,
       }}
     >

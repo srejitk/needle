@@ -75,8 +75,8 @@ function chance(key: string, purpose: string): number {
 
 export function lookOf(moment: Moment): MomentLook {
   if (moment.photos.length > 0) return 'photos';
-  if (moment.entry === null) return 'words';
-  return isPlain(moment) ? 'plain' : 'slip';
+  if (isPlain(moment)) return 'plain';
+  return moment.areaId ? 'slip' : 'words';
 }
 
 export function isLargeWords(text: string): boolean {
