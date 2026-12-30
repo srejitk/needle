@@ -26,7 +26,7 @@ export default function BlankDayScreen(): ReactElement {
       <ScrollView
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: screenPadding, paddingBottom: 80, gap: spacing.xl }}
       >
-        <AppText variant="display" accessibilityRole="header">
+        <AppText variant="title" accessibilityRole="header">
           {formatFullDate(date, today)}
         </AppText>
         <AppText variant="body" ink="quiet">

@@ -1,7 +1,6 @@
-import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
 import { useCallback, useDeferredValue, useMemo, useRef, useState, type ReactElement } from 'react';
-import { ScrollView, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
 import { AppText } from '../src/components/AppText';
 import { AreaChips } from '../src/components/AreaChips';
 import { EntryRow, dayInMonth } from '../src/components/EntryRow';
@@ -56,7 +55,7 @@ export default function LookBackScreen(): ReactElement {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [peek, setPeek] = useState<Entry | null>(null);
-  const list = useRef<FlashListRef<ListRow>>(null);
+  const list = useRef<FlatList<ListRow>>(null);
   const wanted = useDeferredValue(query.trim());
 
   const shown = useMemo(() => ofArea(entries, area), [entries, area]);
@@ -74,6 +73,11 @@ export default function LookBackScreen(): ReactElement {
   );
 
   const open = useCallback((entry: Entry) => router.push(`/entry/${entry.id}`), [router]);
+  // Rows further down have never been measured. Go about as far as it should be, then exactly there.
+  const reach = ({ index, averageItemLength }: { index: number; averageItemLength: number }): void => {
+    list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+    setTimeout(() => list.current?.scrollToIndex({ index, animated: false }), 60);
+  };
   const endPeek = useCallback(() => setPeek(null), []);
   const sayOne = (): void => {
     useDraftStore.getState().change(waiting[0]);
@@ -130,7 +134,7 @@ export default function LookBackScreen(): ReactElement {
               {months.map(({ month, index }) => (
                 <TextAction
                   key={month}
-                  label={MONTHS[Number(month.slice(5)) - 1].slice(0, 3)}
+                  label={[MONTHS[Number(month.slice(5)) - 1].slice(0, 3), month.slice(0, 4) !== today.slice(0, 4) && month.slice(0, 4)].filter(Boolean).join(' ')}
                   accessibilityLabel={`Go to ${formatMonth(month, today)}`}
                   onPress={() => list.current?.scrollToIndex({ index, animated: false })}
                   tone="quiet"
@@ -163,11 +167,10 @@ export default function LookBackScreen(): ReactElement {
         <TextAction label="Calendar" onPress={() => router.push('/calendar')} tone="quiet" />
       </View>
       <View style={{ flex: 1 }}>
-        <FlashList
+        <FlatList
           ref={list}
           data={rows}
           keyExtractor={row => row.key}
-          getItemType={row => row.kind}
           renderItem={({ item }) => (
             <View style={{ paddingHorizontal: screenPadding }}>
               {item.kind === 'month' ? (
@@ -179,6 +182,8 @@ export default function LookBackScreen(): ReactElement {
               )}
             </View>
           )}
+          initialNumToRender={8}
+          onScrollToIndexFailed={reach}
           ListHeaderComponent={header}
           ListEmptyComponent={
             <AppText variant="lead" ink="quiet" style={{ paddingHorizontal: screenPadding, paddingTop: 28 }}>

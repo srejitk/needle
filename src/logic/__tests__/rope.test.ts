@@ -36,7 +36,7 @@ it.each([
 it('never lets the print be pulled past the reach of the thread', () => {
   const r = hangingRope(400, 100, true);
   for (let i = 0; i < 60; i += 1) { dragEnd(r, 5000); stepRope(r); }
-  expect(pointAt(r, 1).x - 200).toBeLessThanOrEqual(63);
+  expect(pointAt(r, 1).x - 200).toBeLessThanOrEqual(43);
 });
 
 it('sags on a slow day and pulls tight on a hard one', () => {

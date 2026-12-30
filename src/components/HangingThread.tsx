@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -10,7 +10,7 @@ import Animated, {
   type FrameCallback,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { G, Path } from 'react-native-svg';
+import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import type { AreaId } from '../db/types';
 import {
@@ -31,6 +31,7 @@ import {
 } from '../logic/rope';
 import { useColors } from '../theme/useTheme';
 import { AreaGlyph } from './AreaGlyph';
+import { PressableFade } from './PressableFade';
 import { tick } from './tick';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -38,6 +39,9 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 /** The thread comes in from this far above the box it hangs in. */
 const ABOVE = 24;
 const KNOT = 18;
+/** From the print, or its own knot, to the first of the days before, and from each to the next. */
+const FIRST_KNOT = 30;
+const NEXT_KNOT = 24;
 const STEP_MS = 1000 / 60;
 
 interface Motion {
@@ -92,8 +96,9 @@ function Knot({ rope, share, children }: { rope: SharedValue<Rope>; share: numbe
   );
 }
 
-function RopeLine({ rope, width, height }: { rope: SharedValue<Rope>; width: number; height: number }): ReactElement {
+function RopeLine({ rope, width, height, fade = false }: { rope: SharedValue<Rope>; width: number; height: number; fade?: boolean }): ReactElement {
   const colors = useColors();
+  const id = `rope${useId().replace(/\W/g, '')}`;
   const props = useAnimatedProps(() => ({ d: ropePath(rope.value) }));
   return (
     <Svg
@@ -102,8 +107,16 @@ function RopeLine({ rope, width, height }: { rope: SharedValue<Rope>; width: num
       style={{ position: 'absolute', left: 0, top: -ABOVE }}
       pointerEvents="none"
     >
+      {fade ? (
+        <Defs>
+          <LinearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} y1={-ABOVE} x2={0} y2={ABOVE}>
+            <Stop offset="0" stopColor={colors.thread} stopOpacity={0} />
+            <Stop offset="1" stopColor={colors.thread} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+      ) : null}
       <G y={ABOVE}>
-        <AnimatedPath animatedProps={props} fill="none" stroke={colors.thread} strokeWidth={1.75} strokeLinecap="round" />
+        <AnimatedPath animatedProps={props} fill="none" stroke={fade ? `url(#${id})` : colors.thread} strokeWidth={1.75} strokeLinecap="round" />
       </G>
     </Svg>
   );
@@ -118,11 +131,29 @@ interface HangingProps {
   knot?: { area: AreaId | null };
   /** Just kept: it lands with a small swing. 'first' is the first thing ever, and may take its time. */
   landing?: 'first' | 'next' | null;
+  /** What a tap on the print does. A pull on it is not a tap. */
+  onPress?: () => void;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
   children?: ReactNode;
 }
 
+/** A tap that ends a pull arrives within this long after it. */
+const AFTER_PULL_MS = 250;
+
 /** A thread from the top of the screen with something on its end. It is still until someone touches it. */
-export function HangingThread({ length, before = [], knot, landing = null, children }: HangingProps): ReactElement {
+export function HangingThread({
+  length,
+  before = [],
+  knot,
+  landing = null,
+  onPress,
+  disabled,
+  accessibilityLabel,
+  accessibilityHint,
+  children,
+}: HangingProps): ReactElement {
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const { rope, wake } = useRope(() => hangingRope(width, length, children !== undefined));
@@ -136,6 +167,18 @@ export function HangingThread({ length, before = [], knot, landing = null, child
     }, true);
     wake();
   }, [landing, reduceMotion, rope, wake]);
+
+  const pulling = useRef(false);
+  const pullStarts = useCallback(() => {
+    pulling.current = true;
+    tick();
+    wake();
+  }, [wake]);
+  const pullEnds = useCallback(() => {
+    setTimeout(() => {
+      pulling.current = false;
+    }, AFTER_PULL_MS);
+  }, []);
 
   const start = useSharedValue(0);
   const touch = usePanGesture({
@@ -155,8 +198,7 @@ export function HangingThread({ length, before = [], knot, landing = null, child
           return r;
         }, true);
       }
-      scheduleOnRN(tick);
-      scheduleOnRN(wake);
+      scheduleOnRN(pullStarts);
     },
     onUpdate: e => {
       'worklet';
@@ -174,6 +216,7 @@ export function HangingThread({ length, before = [], knot, landing = null, child
         (r as Rope).held = false;
         return r;
       }, true);
+      scheduleOnRN(pullEnds);
     },
   });
 
@@ -191,13 +234,32 @@ export function HangingThread({ length, before = [], knot, landing = null, child
   return (
     <GestureDetector gesture={touch}>
       <View style={{ width, paddingTop: length, alignItems: 'center' }}>
-        <RopeLine rope={rope} width={width} height={length + 60} />
-        <Animated.View style={[{ transformOrigin: 'top' }, bob]}>{children}</Animated.View>
-        {before.map((area, i) => (
-          <Knot key={i} rope={rope} share={0.74 - i * 0.17}>
-            <AreaGlyph area={area} size={KNOT} />
-          </Knot>
-        ))}
+        <RopeLine rope={rope} width={width} height={length + 60} fade />
+        <Animated.View style={[{ transformOrigin: 'top' }, bob]}>
+          {onPress ? (
+            <PressableFade
+              onPress={() => {
+                if (!pulling.current) onPress();
+              }}
+              disabled={disabled}
+              accessibilityRole="button"
+              accessibilityLabel={accessibilityLabel}
+              accessibilityHint={accessibilityHint}
+            >
+              {children}
+            </PressableFade>
+          ) : (
+            children
+          )}
+        </Animated.View>
+        {before.map((area, i) => {
+          const down = length - FIRST_KNOT - i * NEXT_KNOT;
+          return down > KNOT / 2 ? (
+            <Knot key={i} rope={rope} share={down / length}>
+              <AreaGlyph area={area} size={KNOT} />
+            </Knot>
+          ) : null;
+        })}
         {knot ? (
           <Knot rope={rope} share={1}>
             <AreaGlyph area={knot.area} size={KNOT} />
@@ -255,7 +317,7 @@ export function SpanningThread({ hard }: { hard: boolean }): ReactElement {
   return (
     <GestureDetector gesture={touch}>
       <View style={{ width, height: SPAN_HEIGHT }}>
-        <RopeLine rope={rope} width={width} height={SPAN_HEIGHT} />
+        <RopeLine rope={rope} width={width} height={SPAN_HEIGHT + 60} />
         <Knot rope={rope} share={0.5}>
           <View
             style={{

@@ -132,8 +132,11 @@ export function ropePath(r: Rope): string {
 /** The point `share` of the way along, 0 to 1. */
 export function pointAt(r: Rope, share: number): { x: number; y: number } {
   'worklet';
-  const i = Math.round(share * (r.x.length - 1));
-  return { x: r.x[i], y: r.y[i] };
+  const last = r.x.length - 1;
+  const at = Math.max(0, Math.min(1, share)) * last;
+  const i = Math.min(last - 1, Math.floor(at));
+  const f = at - i;
+  return { x: r.x[i] + (r.x[i + 1] - r.x[i]) * f, y: r.y[i] + (r.y[i + 1] - r.y[i]) * f };
 }
 
 /** How far the end leans, in degrees, for turning what hangs on it. */
@@ -173,7 +176,7 @@ export function dragEnd(r: Rope, dx: number): void {
   'worklet';
   const n = r.x.length;
   const length = r.rest * (n - 1);
-  const reach = length * 0.62;
+  const reach = length * 0.42;
   const h = Math.max(-reach, Math.min(reach, dx));
   const last = n - 1;
   r.calm = 0;

@@ -78,7 +78,7 @@ export default function EntryScreen(): ReactElement {
       <ScrollView key={entry.id} contentContainerStyle={{ paddingTop: 8, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <View style={{ paddingHorizontal: screenPadding, gap: spacing.xl }}>
           <View style={{ gap: spacing.xs }}>
-            <AppText variant="display" accessibilityRole="header">
+            <AppText variant="title" accessibilityRole="header">
               {formatFullDate(entry.logDate, today)}
             </AppText>
             {meta ? <AppText variant="label">{meta}</AppText> : null}
@@ -130,7 +130,7 @@ export default function EntryScreen(): ReactElement {
       >
         {/* In place, so Close always leads back to where they came from. */}
         {older ? <TextAction label="Earlier" onPress={() => router.setParams({ id: older.id })} tone="quiet" /> : <View />}
-        {newer ? <TextAction label="Later" onPress={() => router.setParams({ id: newer.id })} tone="quiet" /> : <View />}
+        {newer ? <TextAction label="Later" onPress={() => router.setParams({ id: newer.id })} tone="quiet" side="end" /> : <View />}
       </View>
     </Screen>
   );

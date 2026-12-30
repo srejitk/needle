@@ -36,7 +36,9 @@ export default function GoneScreen(): ReactElement {
         <AppText variant="label">Once you leave this page it can’t be brought back, except from a copy.</AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 28, rowGap: 12 }}>
           <SoftButton label="Put it back" onPress={putBack} />
-          <TextAction label="Leave it off" onPress={() => router.dismissTo('/')} />
+          <View>
+            <TextAction label="Leave it off" onPress={() => router.dismissTo('/')} />
+          </View>
         </View>
         <TroubleLine>{trouble}</TroubleLine>
       </View>

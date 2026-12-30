@@ -121,7 +121,9 @@ function Player(): ReactElement {
           </AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 28, paddingTop: spacing.md }}>
             {list.length > 0 ? <SoftButton label="Watch again" onPress={() => setIndex(0)} /> : null}
-            <TextAction label="Close" onPress={leave} tone="quiet" />
+            <View>
+              <TextAction label="Close" onPress={leave} tone="quiet" />
+            </View>
           </View>
         </View>
       </Screen>
@@ -145,9 +147,13 @@ function Player(): ReactElement {
           <View style={{ height: 1.5, width: `${((index + 1) / list.length) * 100}%`, backgroundColor: colors.stone }} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <TextAction label="Earlier" onPress={() => step(-1)} disabled={index === 0} tone="quiet" />
+          <View>
+            <TextAction label="Earlier" onPress={() => step(-1)} disabled={index === 0} tone="quiet" />
+          </View>
           <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Go on by itself'} onPress={() => setPlaying(!playing)} />
-          <TextAction label="Later" onPress={() => step(1)} tone="quiet" />
+          <View>
+            <TextAction label="Later" onPress={() => step(1)} tone="quiet" side="end" />
+          </View>
         </View>
       </View>
     </Screen>

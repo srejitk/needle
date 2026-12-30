@@ -1,7 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, FadeIn, Keyframe, useReducedMotion } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  FadeIn,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { chooseCopyFolder, makeAutoCopy } from '../../src/backup/autoCopy';
 import { AppText } from '../../src/components/AppText';
@@ -30,11 +37,18 @@ const FIRST_LAND_MS = 650;
 /** A copy is offered once there is this much to lose. */
 const DAYS_BEFORE_COPY = 3;
 
-const landing = (ms: number) =>
-  new Keyframe({
-    0: { opacity: 0.4, transform: [{ translateY: 60 }, { scale: 1.16 }] },
-    100: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }], easing: Easing.out(Easing.cubic) },
-  }).duration(ms);
+/** Puts a print down on the thread from a little above it. */
+function Landing({ ms, children }: { ms: number; children: ReactNode }): ReactElement {
+  const down = useSharedValue(0);
+  useEffect(() => {
+    down.value = withTiming(1, { duration: ms, easing: Easing.out(Easing.cubic) });
+  }, [down, ms]);
+  const style = useAnimatedStyle(() => ({
+    opacity: 0.4 + down.value * 0.6,
+    transform: [{ translateY: (1 - down.value) * 60 }, { scale: 1.16 - down.value * 0.16 }],
+  }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
 
 function Offer({ text, children }: { text: string; children: ReactNode }): ReactElement {
   const colors = useColors();
@@ -120,7 +134,7 @@ export default function KeptScreen(): ReactElement {
   return (
     <Screen>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: screenPadding, paddingTop: 20, paddingBottom: 12, zIndex: 1 }}>
-        <TextAction label="Done" onPress={() => router.dismissTo('/')} />
+        <TextAction label="Done" onPress={() => router.dismissTo('/')} side="end" />
       </View>
       <ScrollView
         contentContainerStyle={{ paddingTop: 20, paddingBottom: insets.bottom + 40, gap: spacing.xl }}
@@ -131,7 +145,7 @@ export default function KeptScreen(): ReactElement {
         ) : (
           <HangingThread length={76} knot={{ area: entry.areaId }} landing={landed ? (first ? 'first' : 'next') : null}>
             {landed && !reduceMotion ? (
-              <Animated.View entering={landing(first ? FIRST_LAND_MS : LAND_MS)}>{paper}</Animated.View>
+              <Landing ms={first ? FIRST_LAND_MS : LAND_MS}>{paper}</Landing>
             ) : (
               paper
             )}
@@ -148,7 +162,7 @@ export default function KeptScreen(): ReactElement {
               </>
             ) : (
               <AppText variant="label" accessibilityLiveRegion="polite">
-                {`Kept on ${entry.logDate === today ? 'today' : formatShortDate(entry.logDate, today)}`}
+                {entry.logDate === today ? 'Kept today' : `Kept on ${formatShortDate(entry.logDate, today)}`}
               </AppText>
             )}
             {entry.voice ? <VoicePlayer voice={entry.voice} /> : null}

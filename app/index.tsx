@@ -1,4 +1,4 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, usePathname, useRouter } from 'expo-router';
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,6 @@ import { EntryPaper } from '../src/components/EntryPaper';
 import { EntryRow } from '../src/components/EntryRow';
 import { HangingThread, SpanningThread } from '../src/components/HangingThread';
 import { MemoryCard } from '../src/components/MemoryCard';
-import { PressableFade } from '../src/components/PressableFade';
 import { RELIVE_ICON, ReliveCard } from '../src/components/ReliveCard';
 import { Tabs } from '../src/components/Tabs';
 import { TextAction } from '../src/components/TextAction';
@@ -40,11 +39,7 @@ function Padded({ children, gap = 0 }: { children: ReactNode; gap?: number }): R
 function BlankPrint({ adding }: { adding: Adding }): ReactElement {
   const colors = useColors();
   return (
-    <PressableFade
-      onPress={adding.photos}
-      disabled={adding.busy}
-      accessibilityRole="button"
-      accessibilityHint="Opens your photos. Needle sees only what you choose."
+    <View
       style={{
         width: 216,
         minHeight: 172,
@@ -62,7 +57,7 @@ function BlankPrint({ adding }: { adding: Adding }): ReactElement {
         <Path d={RELIVE_ICON.plus} stroke={colors.stone} strokeWidth={1.3} strokeLinecap="round" />
       </Svg>
       <AppText variant="body">{adding.busy ? 'Opening your photo…' : 'Add a photo'}</AppText>
-    </PressableFade>
+    </View>
   );
 }
 
@@ -71,19 +66,16 @@ function Morning({ memory, today, adding, openYesterday, knots }: { memory: Give
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const { entry } = memory;
-  const paper = (
-    <PressableFade
-      onPress={() => router.push(`/entry/${entry.id}`)}
-      accessibilityRole="button"
-      accessibilityLabel={`${memory.when}. ${entryLine(entry)}`}
-      accessibilityHint="Opens this day"
-    >
-      <EntryPaper entry={entry} maxWidth={Math.min(300, width - screenPadding * 2)} maxHeight={height * 0.34} />
-    </PressableFade>
-  );
+  const paper = <EntryPaper entry={entry} maxWidth={Math.min(300, width - screenPadding * 2)} maxHeight={height * 0.34} />;
   return (
     <>
-      <HangingThread length={64} before={knots.map(e => e.areaId)}>
+      <HangingThread
+        length={80}
+        before={knots.map(e => e.areaId)}
+        onPress={() => router.push(`/entry/${entry.id}`)}
+        accessibilityLabel={`${memory.when}. ${entryLine(entry)}`}
+        accessibilityHint="Opens this day"
+      >
         {memory.sameDate ? <Developing today={today}>{paper}</Developing> : paper}
       </HangingThread>
       <Padded gap={spacing.md}>
@@ -120,12 +112,23 @@ function Morning({ memory, today, adding, openYesterday, knots }: { memory: Give
 function Asking({ adding, knots }: { adding: Adding; knots: Entry[] }): ReactElement {
   return (
     <>
-      <HangingThread length={112} before={knots.map(e => e.areaId)}>
+      <HangingThread
+        length={112}
+        before={knots.map(e => e.areaId)}
+        onPress={adding.photos}
+        disabled={adding.busy}
+        accessibilityLabel="Add a photo"
+        accessibilityHint="Opens your photos. Needle sees only what you choose."
+      >
         <BlankPrint adding={adding} />
       </HangingThread>
       <View style={{ alignItems: 'center', gap: spacing.xl, paddingTop: 36, paddingHorizontal: screenPadding }}>
-        <TextAction label="Just say or write it" onPress={adding.words} />
-        <TextAction label="It was a slow day" onPress={adding.slowDay} tone="quiet" />
+        <View>
+          <TextAction label="Just say or write it" onPress={adding.words} />
+        </View>
+        <View>
+          <TextAction label="It was a slow day" onPress={adding.slowDay} tone="quiet" />
+        </View>
       </View>
     </>
   );
@@ -148,15 +151,15 @@ function KeptToday({ entry, knots }: { entry: Entry; knots: Entry[] }): ReactEle
       {rest ? (
         <SpanningThread hard={entry.kind === 'hard'} />
       ) : (
-        <HangingThread length={88} before={knots.map(e => e.areaId)} knot={{ area: entry.areaId }}>
-          <PressableFade
-            onPress={() => router.push(`/entry/${entry.id}`)}
-            accessibilityRole="button"
-            accessibilityLabel={`Today. ${entryLine(entry)}`}
-            accessibilityHint="Opens this day"
-          >
-            <EntryPaper entry={entry} maxWidth={Math.min(300, width - screenPadding * 2)} maxHeight={height * 0.36} />
-          </PressableFade>
+        <HangingThread
+          length={88}
+          before={knots.map(e => e.areaId)}
+          knot={{ area: entry.areaId }}
+          onPress={() => router.push(`/entry/${entry.id}`)}
+          accessibilityLabel={`Today. ${entryLine(entry)}`}
+          accessibilityHint="Opens this day"
+        >
+          <EntryPaper entry={entry} maxWidth={Math.min(300, width - screenPadding * 2)} maxHeight={height * 0.36} />
         </HangingThread>
       )}
       <View style={{ paddingHorizontal: screenPadding, paddingTop: spacing.xl, gap: spacing.md }}>
@@ -176,6 +179,7 @@ function KeptToday({ entry, knots }: { entry: Entry; knots: Entry[] }): ReactEle
 
 export default function TodayScreen(): ReactElement {
   const router = useRouter();
+  const path = usePathname();
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { today, nowMinutes } = useClock();
@@ -189,8 +193,8 @@ export default function TodayScreen(): ReactElement {
   useEffect(() => {
     if (resumed.current) return;
     resumed.current = true;
-    if (useDraftStore.getState().draft) router.push('/write');
-  }, [router]);
+    if (path === '/' && useDraftStore.getState().draft) router.push('/write');
+  }, [router, path]);
 
   if (!onboarded) return <Redirect href="/welcome" />;
 
@@ -249,7 +253,7 @@ export default function TodayScreen(): ReactElement {
           accessibilityHint="Opens the calendar"
           tone="quiet"
         />
-        <TextAction label="Settings" onPress={() => router.push('/settings')} tone="quiet" />
+        <TextAction label="Settings" onPress={() => router.push('/settings')} tone="quiet" side="end" />
       </View>
       <ScrollView
         style={{ flex: 1 }}

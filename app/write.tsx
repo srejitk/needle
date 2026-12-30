@@ -289,8 +289,12 @@ function Composer({ draft }: { draft: Draft }): ReactElement {
             <AppText variant="body">{draft.entryId ? 'Your changes aren’t kept yet.' : 'This isn’t kept yet.'}</AppText>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 24, rowGap: 8 }}>
               <SoftButton label="Keep it" onPress={keep} disabled={!canKeep || saving} />
-              <TextAction label="Let it go" onPress={letGo} />
-              <TextAction label="Go on" onPress={() => setAsking(false)} tone="quiet" />
+              <View>
+                <TextAction label="Let it go" onPress={letGo} />
+              </View>
+              <View>
+                <TextAction label="Carry on" onPress={() => setAsking(false)} tone="quiet" />
+              </View>
             </View>
           </View>
         ) : (
