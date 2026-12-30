@@ -37,11 +37,6 @@ export function tiltFor(photoId: string): number {
   return ((hash(photoId) % steps) - MAX_TILT * 10) / 10;
 }
 
-/** How many photos are not shown beside the first one. */
-export function extraCount(total: number): number {
-  return Math.max(0, total - 1);
-}
-
 /**
  * The size of a print (image plus its white border) that fits the box, keeping the
  * photo's aspect ratio.

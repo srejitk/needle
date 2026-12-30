@@ -37,13 +37,6 @@ export interface YearMonth {
   plain: PlainDay[];
 }
 
-/** The year worth looking back on now: the ending one in December, the one just gone in January. */
-export function reviewYear(today: string): number | null {
-  const [year, month] = today.split('-').map(Number);
-  if (month === 12) return year;
-  return month === 1 ? year - 1 : null;
-}
-
 /** What was kept in one year, oldest first, from entries that are newest first. */
 export function entriesOf(year: number, entries: Entry[]): Entry[] {
   return entries.filter(e => e.logDate.startsWith(`${year}-`)).reverse();

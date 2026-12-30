@@ -43,7 +43,7 @@ it('sags on a slow day and pulls tight on a hard one', () => {
   const r = spanningRope(400, SLACK);
   const slack = pointAt(r, 0.5).y;
   r.goal = spanGoal(400, TIGHT);
-    r.calm = 0;
+  r.calm = 0;
   run(r);
   expect(slack).toBeGreaterThan(90);
   expect(pointAt(r, 0.5).y).toBeLessThan(80);

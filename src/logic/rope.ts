@@ -27,7 +27,7 @@ const SPAN_POINTS = 26;
 const SPAN_Y = 26;
 const PULL = 0.32;
 const ROUNDS = 22;
-const STILL = 0.02;
+const STILL = 0.01;
 const CALM_FRAMES = 12;
 /** Something as light as a print still pulls the thread straight. */
 const PRINT_FREEDOM = 0.06;

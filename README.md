@@ -7,32 +7,33 @@
 <p align="center">Android journaling app. Entries are stored on your phone.</p>
 
 <p align="center">
-  <img src="docs/images/now.png" width="240" alt="The Now screen, showing one thing to do: 10 push-ups, or a 20-minute walk if you have the time">
+  <img src="docs/images/today.png" width="240" alt="Today, with a photo hanging from a thread and the words kept with it">
   &nbsp;
-  <img src="docs/images/thread.png" width="240" alt="The Thread, a vertical line of days with short notes and photos hanging off it">
+  <img src="docs/images/look-back.png" width="240" alt="Look back, a list of days with photos and short notes along a thread">
   &nbsp;
   <img src="docs/images/year.png" width="240" alt="The year 2026 as a sideways strip of photos along a thread">
 </p>
 
 <p align="center"><sub>Every entry and picture shown here is made up.</sub></p>
 
-Set a daily task for each of four areas: health, work, love and money. Each task has three versions, for a good day, an ordinary day and your lowest day. When you check in, you pick the one you did, and the entry goes on a timeline.
+Add a photo from your day and say why you picked it, in your own voice or in words. Needle keeps it on a thread you can look back along. It doesn't give you tasks, and it doesn't count the days you missed.
 
 ## Features
 
-- **Now screen:** shows the next task for today.
-- **Check-ins:** pick a version, then add a note of up to 140 characters and up to three photos.
-- **Timeline:** all entries, newest first.
-- **Past days:** add or edit entries for earlier days, with up to six photos per day.
+- **Today:** add up to six photos with a voice note or a few words. Photos are optional.
+- **Slow and hard days:** keep one with a single tap. A blank day stays blank.
+- **Places and dates:** a photo goes on the day it was taken. If you share its location, Needle remembers the name you give that place.
+- **Areas:** label an entry as health, work, love or money if you want to.
+- **Look back:** a list you can search and filter, and a calendar where you can fill in past days.
+- **Relive your days:** plays your photos, words and voice notes from the start.
 - **Year view:** a year of entries on one horizontal timeline, with an image you can share. The image has no notes or photos in it.
-- **Reminders:** one silent notification per task, skipped if the task is done. You can turn them off.
-- **Home screen widget:** shows the next task. Tap it to check in.
+- **Reminder:** one silent notification in the evening, only on days with nothing kept. It is off until you say yes.
 - **Backup:** export everything to a zip file and import it on another Android phone. Needle can also save a backup to a folder every week.
 - **Themes:** light, dark or same as the phone.
 
 ## Privacy
 
-No account, ads or analytics. Entries and photos are stored on your phone. The [privacy page](PRIVACY.md) covers Android's own backup, exported files and permissions.
+No account, ads or analytics. Entries, photos and voice notes are stored on your phone. The [privacy page](PRIVACY.md) covers Android's own backup, exported files and permissions.
 
 ## Install
 

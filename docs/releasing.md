@@ -45,9 +45,13 @@ While the repository is private, Obtainium needs a token:
 
 The token expires, and updates stop until it is replaced.
 
+## A test app from a pull request
+
+The **Try it** workflow builds a pull request as **Needle Dev** when it changes something native, or when you start it by hand. Open the run on GitHub, download `needle-dev`, unzip it and open the APK on the phone. It is signed with the public debug key, so it is only for testing.
+
 ## Two apps
 
-Anything built on a computer (`npm run android`) is **Needle Dev**, with its own ID and its own data. Only the release workflow builds **Needle**. After pulling the change that introduced this, run `npx expo prebuild --platform android` once so an old `android` folder doesn't keep the old ID.
+Anything built on a computer (`npm run android`) or by **Try it** is **Needle Dev**, with its own ID and its own data. Only the release workflow builds **Needle**. After pulling the change that introduced this, run `npx expo prebuild --platform android` once so an old `android` folder doesn't keep the old ID.
 
 ## Moving from the first development builds
 

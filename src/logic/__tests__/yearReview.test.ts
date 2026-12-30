@@ -7,7 +7,6 @@ import {
   entriesOf,
   momentMeta,
   parseYear,
-  reviewYear,
   yearMonths,
   yearsOf,
 } from '../yearReview';
@@ -20,15 +19,6 @@ const entry = (logDate: string, over: Partial<Entry> = {}): Entry => ({
 const photo = (id: string): PhotoFile => ({ id }) as PhotoFile;
 const month = (m: string, count: number, over: Partial<Entry> = {}): Entry[] =>
   Array.from({ length: count }, (_, i) => entry(`2026-${m}-${String(i + 1).padStart(2, '0')}`, over));
-
-describe('reviewYear', () => {
-  it('is the ending year in December, the last one in January, and nothing in between', () => {
-    expect(reviewYear('2026-12-01')).toBe(2026);
-    expect(reviewYear('2027-01-31')).toBe(2026);
-    expect(reviewYear('2027-02-01')).toBeNull();
-    expect(reviewYear('2026-11-30')).toBeNull();
-  });
-});
 
 it('entriesOf takes one year, oldest first, and yearsOf lists them newest first', () => {
   const all = [entry('2027-01-01'), entry('2026-12-31'), entry('2026-01-01'), entry('2025-12-31')];
