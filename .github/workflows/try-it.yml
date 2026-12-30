@@ -52,8 +52,14 @@ jobs:
           grep -q "^package: name='com.sreejithk.needle.dev' " badging.txt
 
       - uses: actions/upload-artifact@v7
+        id: apk
         with:
-          name: needle-dev
           path: needle-dev.apk
+          # The APK itself, so a phone can open it without unzipping.
+          archive: false
           retention-days: 14
           if-no-files-found: error
+      - name: Link to the APK
+        env:
+          URL: ${{ steps.apk.outputs.artifact-url }}
+        run: echo "[Download Needle Dev]($URL). You need to be signed in to GitHub." >> "$GITHUB_STEP_SUMMARY"

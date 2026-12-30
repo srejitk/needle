@@ -47,7 +47,7 @@ The token expires, and updates stop until it is replaced.
 
 ## A test app from a pull request
 
-The **Try it** workflow builds a pull request as **Needle Dev** when it changes something native, or when you start it by hand. Open the run on GitHub, download `needle-dev`, unzip it and open the APK on the phone. It is signed with the public debug key, so it is only for testing.
+The **Try it** workflow builds a pull request as **Needle Dev** when it changes something native, or when you start it by hand. Open the run in the phone's browser, signed in to GitHub, tap the download link in its summary and open the APK. The GitHub app may not show it. It is signed with the public debug key, so it is only for testing.
 
 ## Two apps
 
