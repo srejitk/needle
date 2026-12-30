@@ -1,36 +1,27 @@
-import type { AreaId, DayPhoto, Photo, PhotoFile, ThreadEntry } from '../db/types';
+import type { AreaId, Entry, PhotoFile } from '../db/types';
 import { MONTHS, parseLogDate } from './dates';
-import { entryText } from './thread';
+import { entryLine, hasWhy, isRestDay } from './journal';
 
 /** Fewer days than this is too short a year to offer unasked. */
 export const MIN_REVIEW_DAYS = 3;
 /** Most moments shown in full for one month. Every other day is still a knot on the thread. */
 export const MOMENTS_PER_MONTH = 7;
-/** A month with less to show than this fills up with plain check-ins, so it is never bare. */
+/** A month with less to show than this fills up with plain entries, so it is never bare. */
 export const MOMENTS_AT_LEAST = 3;
 
-/** Everything kept in one year. */
-export interface YearData {
-  /** Oldest first. */
-  entries: ThreadEntry[];
-  photosByCheckin: Record<string, Photo[]>;
-  /** The person's own words for a day, by log date. */
-  notes: Record<string, string>;
-  /** Photos kept with a day itself, by log date. */
-  dayPhotos: Record<string, DayPhoto[]>;
-}
-
-/** One thing to look at: a day's own words and photos, or a check-in. */
+/** One thing to look at: an entry, as the year shows it. */
 export interface Moment {
   key: string;
   date: string;
-  /** Null for a day itself. */
-  entry: ThreadEntry | null;
+  areaId: AreaId | null;
+  areaName: string | null;
   text: string;
+  /** Whether it says something in their own words or voice. */
+  told: boolean;
   photos: PhotoFile[];
 }
 
-/** A day that is only a knot, coloured by the first area that moved (null: words or photos only). */
+/** A day that is only a knot, coloured by the first area on it (null: none). */
 export interface PlainDay {
   date: string;
   areaId: AreaId | null;
@@ -53,9 +44,14 @@ export function reviewYear(today: string): number | null {
   return month === 1 ? year - 1 : null;
 }
 
-/** The first day of the year and the first day after it. */
-export function yearBounds(year: number): { from: string; before: string } {
-  return { from: `${year}-01-01`, before: `${year + 1}-01-01` };
+/** What was kept in one year, oldest first, from entries that are newest first. */
+export function entriesOf(year: number, entries: Entry[]): Entry[] {
+  return entries.filter(e => e.logDate.startsWith(`${year}-`)).reverse();
+}
+
+/** The years with anything on them, newest first. */
+export function yearsOf(entries: Entry[]): number[] {
+  return [...new Set(entries.map(e => Number(e.logDate.slice(0, 4))))];
 }
 
 /** Whether a route's year is one we can show, as a number. */
@@ -74,46 +70,37 @@ function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
   return groups;
 }
 
-/** Every day with anything on it, oldest first. */
-export function daysOf({ entries, notes, dayPhotos }: YearData): string[] {
-  return [...new Set([...entries.map(e => e.logDate), ...Object.keys(notes), ...Object.keys(dayPhotos)])].sort();
+/** The areas on each day, in the order they came. Empty for a day without any. */
+export function areasByDay(entries: Entry[]): Map<string, AreaId[]> {
+  return new Map(
+    [...groupBy(entries, e => e.logDate)].map(([day, list]) => [
+      day,
+      [...new Set(list.flatMap(e => (e.areaId ? [e.areaId] : [])))],
+    ]),
+  );
 }
 
-/** The areas that moved on each day, in the order they did. Empty for a day with only its own words or photos. */
-export function areasByDay(data: YearData): Map<string, AreaId[]> {
-  const byDate = groupBy(data.entries, e => e.logDate);
-  return new Map(daysOf(data).map(day => [day, [...new Set((byDate.get(day) ?? []).map(e => e.areaId))]]));
+function momentsOf(entries: Entry[], areaNames: Map<AreaId, string>): Moment[] {
+  return entries.map(entry => ({
+    key: entry.id,
+    date: entry.logDate,
+    areaId: entry.areaId,
+    areaName: (entry.areaId && areaNames.get(entry.areaId)) ?? null,
+    // A photo without a why speaks for itself here. This is no place to ask.
+    text: hasWhy(entry) || entry.did || isRestDay(entry) ? entryLine(entry) : '',
+    told: hasWhy(entry),
+    photos: entry.photos,
+  }));
 }
 
-function momentsOf(data: YearData): Moment[] {
-  const byDate = groupBy(data.entries, e => e.logDate);
-  return daysOf(data).flatMap(date => {
-    const text = data.notes[date] ?? '';
-    const photos = data.dayPhotos[date] ?? [];
-    const own: Moment[] = text || photos.length > 0 ? [{ key: `day:${date}`, date, entry: null, text, photos }] : [];
-    const checkins = (byDate.get(date) ?? []).map(
-      (entry): Moment => ({
-        key: entry.id,
-        date,
-        entry,
-        text: entryText(entry),
-        photos: data.photosByCheckin[entry.id] ?? [],
-      }),
-    );
-    return [...own, ...checkins];
-  });
-}
-
-/** A check-in with neither a photo nor words of its own. */
+/** Neither a photo nor anything in their own words: a slow day, or a check-in from the older Needle. */
 export function isPlain(moment: Moment): boolean {
-  return moment.entry !== null && !moment.entry.note?.trim() && moment.photos.length === 0;
+  return !moment.told && moment.photos.length === 0;
 }
 
-/** How much there is to look at. What was kept for the day itself comes first: nothing asked for it. */
+/** How much there is to look at. */
 function richness(moment: Moment): number {
-  const photos = moment.photos.length > 0 ? 4 + moment.photos.length * 0.25 : 0;
-  if (moment.entry === null) return 8 + photos;
-  return photos + (moment.entry.note?.trim() ? 2 : 0) + (moment.entry.size === 'full' ? 1 : 0);
+  return (moment.photos.length > 0 ? 4 + moment.photos.length * 0.25 : 0) + (moment.told ? 2 : 0);
 }
 
 const REPEATED = 2;
@@ -141,9 +128,9 @@ function pick(candidates: Moment[], count: number): Moment[] {
 }
 
 /** The months with anything in them, January first. */
-export function yearMonths(data: YearData): YearMonth[] {
-  const areas = areasByDay(data);
-  return [...groupBy(momentsOf(data), m => m.date.slice(0, 7))].map(([key, all]) => {
+export function yearMonths(entries: Entry[], areaNames: Map<AreaId, string>): YearMonth[] {
+  const areas = areasByDay(entries);
+  return [...groupBy(momentsOf(entries, areaNames), m => m.date.slice(0, 7))].map(([key, all]) => {
     const rich = all.filter(m => !isPlain(m));
     const chosen = pick(rich, MOMENTS_PER_MONTH);
     if (chosen.length < MOMENTS_AT_LEAST) chosen.push(...pick(all.filter(isPlain), MOMENTS_AT_LEAST - chosen.length));
@@ -161,15 +148,15 @@ export function yearMonths(data: YearData): YearMonth[] {
 const COVER_PHOTOS = 3;
 
 /** A few photos for the cover, from the start, the middle and the end of the year. */
-export function coverPhotos(data: YearData): PhotoFile[] {
-  const firsts = momentsOf(data).flatMap(m => m.photos.slice(0, 1));
+export function coverPhotos(entries: Entry[]): PhotoFile[] {
+  const firsts = entries.flatMap(e => e.photos.slice(0, 1));
   if (firsts.length <= COVER_PHOTOS) return firsts;
   return Array.from({ length: COVER_PHOTOS }, (_, i) => firsts[Math.floor(((i + 0.5) / COVER_PHOTOS) * firsts.length)]);
 }
 
-/** 'Love · 14 October', or '14 October' for a day itself. */
+/** 'Love · 14 October', or '14 October' without an area. */
 export function momentMeta(moment: Moment): string {
   const d = parseLogDate(moment.date);
   const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return moment.entry ? `${moment.entry.areaName} · ${day}` : day;
+  return moment.areaName ? `${moment.areaName} · ${day}` : day;
 }

@@ -19,21 +19,29 @@ import { AppText } from '../src/components/AppText';
 import { Screen } from '../src/components/Screen';
 import { TextAction } from '../src/components/TextAction';
 import { useReminders } from '../src/reminders/useReminders';
+import { tidyUp } from '../src/store/housekeeping';
 import { loadAll } from '../src/store/loadAll';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 import { fontFamilies, screenPadding } from '../src/theme/tokens';
 import { useColors, useScheme } from '../src/theme/useTheme';
-import { useWidget } from '../src/widget/useWidget';
+
+const TIDY_MS = 5000;
 
 SplashScreen.preventAutoHideAsync();
 
-/** A tap on the widget can open a check-in before anything else. Now then waits underneath it. */
+/** Whatever opens first, Today waits underneath it. */
 export const unstable_settings = { anchor: 'index' };
 
 /** Lives beside the screens, once everything it reads has loaded. */
 function Alongside(): null {
   useReminders();
-  useWidget();
+  useEffect(() => {
+    // Out of the way of the opening.
+    const timer = setTimeout(() => {
+      tidyUp().catch(e => console.warn('Could not tidy up', e));
+    }, TIDY_MS);
+    return () => clearTimeout(timer);
+  }, []);
   useAutoCopy();
   return null;
 }
@@ -72,9 +80,9 @@ export default function RootLayout(): ReactElement | null {
     setDbError(null);
     openThread()
       .then(async db => {
-        if (__DEV__ && process.env.EXPO_PUBLIC_SEED_THREAD === '1') {
-          const { seedThread } = await import('../src/dev/seedThread');
-          await seedThread(db);
+        if (__DEV__ && process.env.EXPO_PUBLIC_SEED_JOURNAL === '1') {
+          const { seedJournal } = await import('../src/dev/seedJournal');
+          await seedJournal(db);
         }
       })
       // Everything the first screen reads, so it is never drawn half-empty behind the splash.
@@ -104,20 +112,20 @@ export default function RootLayout(): ReactElement | null {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.linen }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.linen } }}>
-        {/* Thread sits below Now: it rises from the bottom, and goes back down. */}
-        <Stack.Screen name="thread" options={{ animation: reduceMotion ? 'none' : 'slide_from_bottom' }} />
-        {/* A closer look at the same thread, not a new place: one quiet fade, no slide. */}
-        <Stack.Screen name="memory/[checkinId]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
-        {/* Changing an effort is the same kind of quiet step as opening a memory: one fade. */}
-        <Stack.Screen name="effort/[areaId]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
-        {/* Opening a day is the same kind of quiet step: one fade. */}
-        <Stack.Screen name="day/[date]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
-        <Stack.Screen name="look-back" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
-        <Stack.Screen name="kept/[date]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
-        <Stack.Screen name="year/[year]" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
-        <Stack.Screen name="settings" options={{ animation: reduceMotion ? 'none' : 'fade' }} />
-        <Stack.Screen name="checkin/[effortId]" options={{ presentation: 'transparentModal', animation: 'fade' }} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.linen },
+          // Everything else is one quiet fade: a closer look, not a new place.
+          animation: reduceMotion ? 'none' : 'fade',
+        }}
+      >
+        {/* The other half of the same place, so it is simply there. */}
+        <Stack.Screen name="look-back" options={{ animation: 'none' }} />
+        {/* Closing the composer asks first when something would be lost, so a swipe can't skip that. */}
+        <Stack.Screen name="write" options={{ gestureEnabled: false }} />
+        {/* The photo lands on the thread by itself here. A second movement would only blur it. */}
+        <Stack.Screen name="kept/[id]" options={{ animation: 'none', gestureEnabled: false }} />
       </Stack>
       {/* After the screens, so a tapped nudge finds them ready. */}
       <Alongside />

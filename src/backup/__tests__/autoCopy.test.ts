@@ -1,8 +1,11 @@
-import { MIGRATIONS } from '../../db/migrations';
+import { runMigrations } from '../../db/migrations';
+import { getEntries, takeOffEntry, writeEntry } from '../../db/queries/entries';
 import { parseAutoCopy } from '../../logic/autoCopy';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { fillOldThread, openRealDb } from '../../testing/realDb';
 import { chooseCopyFolder, makeAutoCopy } from '../autoCopy';
 import { openBackup } from '../backup';
+import { ZipWriter } from '../zip';
 
 // A phone's files, by address. The chosen folder is content://tree, as Android hands it over.
 const mockDisk = new Map<string, Uint8Array>();
@@ -88,30 +91,32 @@ jest.mock('expo-file-system', () => {
   };
 });
 
+jest.mock('expo-sqlite', () => ({ openDatabaseAsync: jest.fn(), deleteDatabaseAsync: async () => {} }));
+
 let mockDb: any;
 jest.mock('../../db/client', () => ({ getDB: () => mockDb }));
 
-/** The app's own schema, in a real database. */
-function openPhone() {
-  // Node's own SQLite, from Node 22.13.
-  const { DatabaseSync } = jest.requireActual('node:sqlite');
-  const sqlite = new DatabaseSync(':memory:');
-  for (const m of MIGRATIONS) for (const sql of m.up) sqlite.exec(sql);
-  return {
-    getAllAsync: async (sql: string, params: any[] = []) => sqlite.prepare(sql).all(...params).map((r: object) => ({ ...r })),
-    getFirstAsync: async (sql: string, params: any[] = []) => sqlite.prepare(sql).get(...params) ?? null,
-    runAsync: async (sql: string, params: any[] = []) => sqlite.prepare(sql).run(...params),
-    withTransactionAsync: (work: () => Promise<void>) => work(),
-  };
-}
-
-async function keepSomething(note = 'Snow.') {
-  await mockDb.runAsync('INSERT OR REPLACE INTO day_notes VALUES (?, ?, ?, ?)', ['2026-12-01', note, 'x', 'x']);
-  await mockDb.runAsync('INSERT OR REPLACE INTO day_photos VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
-    'p1', '2026-12-01', 'p1.jpg', 'p1_t.jpg', 9, 9, 0, 'x',
-  ]);
+async function keepSomething(text = 'Snow.') {
+  await writeEntry(mockDb, 'one', {
+    logDate: '2026-12-01', kind: 'entry', text, place: null, at: null, lat: null, lon: null,
+    photos: [{ id: 'p1', fileName: 'p1.jpg', thumbName: 'p1_t.jpg', width: 9, height: 9 }],
+    voice: { id: 'v1', fileName: 'v1.aac', seconds: 4, peaks: [0, 1, 0] },
+  });
   mockDisk.set('file://documents/photos/p1.jpg', Uint8Array.from([1, 2, 3]));
   mockDisk.set('file://documents/photos/p1_t.jpg', Uint8Array.from([4]));
+  mockDisk.set('file://documents/voice/v1.aac', Uint8Array.from([5, 6]));
+}
+
+/** Puts the newest copy on a new phone, and brings it back there. */
+async function bringBack(db = openRealDb()) {
+  const copy = mockDisk.get(inFolder().at(-1)!)!;
+  mockDb = db;
+  mockDisk.clear();
+  mockDisk.set('content://drive/copy.zip', copy);
+  mockPhone.picked = 'content://drive/copy.zip';
+  const ready = await openBackup();
+  await ready!.restore(mockDb);
+  return ready!;
 }
 
 const state = () => parseAutoCopy(useSettingsStore.getState().settings.autoCopy);
@@ -122,7 +127,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   mockDisk.clear();
   Object.assign(mockPhone, { folderGone: false, writesFail: false, picked: '', cancelled: false });
-  mockDb = openPhone();
+  mockDb = openRealDb();
   await useSettingsStore.getState().load();
 });
 afterEach(() => {
@@ -132,26 +137,63 @@ afterEach(() => {
 
 const weekLater = () => jest.setSystemTime(Date.now() + 7 * 86_400_000);
 
-it('makes a copy that brings the words and photos back', async () => {
+it('makes a copy that brings the words, photos and voice back', async () => {
   await keepSomething();
+  const before = await getEntries(mockDb);
   expect(await chooseCopyFolder()).toBe(true);
   expect(await makeAutoCopy(mockDb)).toBe(true);
   expect(inFolder()).toEqual(['content://tree/needle-auto-2026-12-01.zip']);
 
   // A new phone, with its own folder already chosen.
-  const copy = mockDisk.get(inFolder()[0])!;
-  mockDb = openPhone();
-  mockDisk.clear();
-  mockDisk.set('content://drive/copy.zip', copy);
-  mockPhone.picked = 'content://drive/copy.zip';
-  await useSettingsStore.getState().load();
-  await useSettingsStore.getState().set('autoCopy', JSON.stringify({ folder: 'content://other', copies: [] }));
-  const ready = await openBackup();
-  await ready!.restore(mockDb);
-  expect(await mockDb.getAllAsync('SELECT note FROM day_notes')).toEqual([{ note: 'Snow.' }]);
+  const phone = openRealDb();
+  await phone.runAsync("INSERT INTO settings VALUES ('auto_copy', ?)", [JSON.stringify({ folder: 'content://other', copies: [] })] as any);
+  expect((await bringBack(phone)).entries).toBe(1);
+  expect(await getEntries(mockDb)).toEqual(before);
   expect(mockDisk.get('file://documents/photos/p1.jpg')).toEqual(Uint8Array.from([1, 2, 3]));
+  expect(mockDisk.get('file://documents/voice/v1.aac')).toEqual(Uint8Array.from([5, 6]));
   await useSettingsStore.getState().load();
   expect(state()?.folder).toBe('content://other');
+});
+
+it('leaves what was taken off out of a copy, also what the older Needle still holds of it', async () => {
+  mockDb = openRealDb(4);
+  await fillOldThread(mockDb);
+  await runMigrations(mockDb);
+  for (const e of (await getEntries(mockDb)).filter(x => x.logDate === '2026-12-01')) await takeOffEntry(mockDb, e.id);
+  await chooseCopyFolder();
+  await makeAutoCopy(mockDb);
+  await bringBack();
+  expect((await getEntries(mockDb)).map(e => e.logDate)).toEqual(['2026-12-05', '2026-12-03']);
+  expect(await mockDb.getAllAsync('SELECT id FROM checkins')).toEqual([{ id: 'c3' }]);
+  expect(await mockDb.getAllAsync('SELECT note FROM day_notes')).toEqual([]);
+  expect(await mockDb.getAllAsync('SELECT id FROM day_photos')).toEqual([{ id: 'd2' }]);
+  expect(await mockDb.getAllAsync('SELECT id FROM photos')).toEqual([]);
+});
+
+it('turns a copy from the older Needle into a journal, replacing what was here', async () => {
+  const old = openRealDb(4);
+  await fillOldThread(old);
+  const manifest: Record<string, unknown> = { format: 3 };
+  for (const table of ['efforts', 'checkins', 'photos', 'day_notes', 'day_photos', 'settings']) {
+    manifest[table] = await old.getAllAsync(`SELECT * FROM ${table}`);
+  }
+  const chunks: number[] = [];
+  const zip = new ZipWriter({ write: async bytes => void chunks.push(...bytes) });
+  await zip.add('needle.json', new TextEncoder().encode(JSON.stringify(manifest)));
+  await zip.finish();
+
+  await keepSomething('Here before');
+  mockDisk.set('content://drive/old.zip', Uint8Array.from(chunks));
+  mockPhone.picked = 'content://drive/old.zip';
+  const ready = await openBackup();
+  expect(ready!.entries).toBe(5);
+  await ready!.restore(mockDb);
+  const entries = await getEntries(mockDb);
+  expect(entries).toHaveLength(5);
+  expect(entries.map(e => e.text)).not.toContain('Here before');
+  expect(entries.at(-1)).toMatchObject({ id: 'c1', did: 'Walk for ten minutes', text: 'Rain, and I liked it.', areaId: 'health' });
+  // The files of what was replaced go too.
+  expect(mockDisk.has('file://documents/voice/v1.aac')).toBe(false);
 });
 
 it('keeps three, and never touches a file it did not make', async () => {

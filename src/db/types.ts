@@ -1,5 +1,4 @@
 export type AreaId = 'work' | 'love' | 'health' | 'money';
-export type Size = 'full' | 'small' | 'smallest';
 
 export interface Area {
   id: AreaId;
@@ -9,40 +8,6 @@ export interface Area {
   sort: number;
 }
 
-export interface Effort {
-  id: string;
-  areaId: AreaId;
-  fullText: string;
-  smallText: string;
-  smallestText: string;
-  /** 'HH:MM' */
-  defaultTime: string;
-  /** What the person wants to keep moving here (asked during onboarding). */
-  intent: string | null;
-  createdAt: string;
-  archivedAt: string | null;
-}
-
-export interface Checkin {
-  id: string;
-  effortId: string;
-  /** 'YYYY-MM-DD' */
-  logDate: string;
-  size: Size;
-  note: string | null;
-  createdAt: string;
-}
-
-/** A check-in joined with its effort and area, for the Thread. */
-export interface ThreadEntry extends Checkin {
-  areaId: AreaId;
-  areaName: string;
-  areaColor: string;
-  fullText: string;
-  smallText: string;
-  smallestText: string;
-}
-
 /** A photo in the photos folder. */
 export interface PhotoFile {
   id: string;
@@ -50,33 +15,61 @@ export interface PhotoFile {
   thumbName: string;
   width: number;
   height: number;
-  sort: number;
-  createdAt: string;
 }
 
-/** A photo on a check-in. */
-export interface Photo extends PhotoFile {
-  checkinId: string;
+/** A voice note in the voice folder. */
+export interface VoiceNote {
+  id: string;
+  fileName: string;
+  seconds: number;
+  /** How loud it was from start to end, 0 to 1, for drawing it as the thread. */
+  peaks: number[];
 }
 
-/** A photo kept with a day itself. */
-export interface DayPhoto extends PhotoFile {
+/** 'slow' and 'hard' are days kept with one tap. They can carry words and a voice note too. */
+export type EntryKind = 'entry' | 'slow' | 'hard';
+
+/** What a person puts into an entry. */
+export interface EntryContent {
+  /** 'YYYY-MM-DD' */
   logDate: string;
+  kind: EntryKind;
+  text: string | null;
+  place: string | null;
+  /** 'HH:MM' when its first photo says so. */
+  at: string | null;
+  /** Where its first photo was taken, when the phone shared it. */
+  lat: number | null;
+  lon: number | null;
+  /** In print order. */
+  photos: PhotoFile[];
+  voice: VoiceNote | null;
+}
+
+export interface Entry extends EntryContent {
+  id: string;
+  /** What was done, for a check-in from before the journal. */
+  did: string | null;
+  areaId: AreaId | null;
+  createdAt: string;
 }
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
 export interface Settings {
-  /** 'HH:MM'. Both null when the person has no set hours. An end before the start is a night shift. */
-  workStart: string | null;
-  workEnd: string | null;
   theme: ThemeChoice;
+  /** The one evening reminder. */
   remindersOn: boolean;
+  /** 'HH:MM' */
+  reminderTime: string;
+  /** They answered the offer of a reminder, either way. */
+  reminderAsked: boolean;
+  /** They answered the offer of a weekly copy, either way. */
+  copyAsked: boolean;
+  /** They are past the welcome. */
   onboarded: boolean;
-  /** 'YYYY-MM-DD' of the day the person chose to let be; null when never. */
-  letBeDate: string | null;
-  /** First-run answers so far, as JSON, so closing the app part-way loses nothing. */
-  onboardingDraft: string | null;
+  /** The entry being written, as JSON, so closing the app part-way loses nothing. */
+  draft: string | null;
   /** Where Needle saves copies by itself, as JSON (see logic/autoCopy); null when it doesn't. */
   autoCopy: string | null;
 }

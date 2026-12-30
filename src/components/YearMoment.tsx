@@ -74,7 +74,7 @@ export function YearMoment({ placed, height, threadY, swing, onPress }: Props): 
   const swayStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${hangs ? -swing.value : swing.value * 0.5}deg` }],
   }));
-  const area = moment.entry?.areaId;
+  const area = moment.areaId;
   const more = moment.photos.length - prints.length;
   const meta = more > 0 ? `${momentMeta(moment)} · ${moment.photos.length} photos` : momentMeta(moment);
 
@@ -95,7 +95,7 @@ export function YearMoment({ placed, height, threadY, swing, onPress }: Props): 
         onPress={() => onPress(moment)}
         accessibilityRole="button"
         accessibilityLabel={labelOf(moment)}
-        accessibilityHint="Opens this memory"
+        accessibilityHint="Opens this day"
         style={
           look === 'slip' && area
             ? { padding: 12, borderRadius: 10, backgroundColor: tint(colors[area], colors.linen, CARD_TINT) }

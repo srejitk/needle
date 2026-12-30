@@ -4,11 +4,11 @@ import { View } from 'react-native';
 import { photoUri } from '../photos/photoUri';
 import { useColors } from '../theme/useTheme';
 
-const PRINT_SHADOW =
+export const PRINT_SHADOW =
   '0 0.5px 1px rgba(58,63,68,0.10), 0 2px 4px rgba(58,63,68,0.06), 0 6px 12px rgba(58,63,68,0.04)';
 
 interface Props {
-  /** File name in the photos folder (the thumb on the thread, the print in A memory). */
+  /** File name in the photos folder (the thumb on the thread, the print where it is large). */
   fileName: string;
   /** Outer size, border included. */
   width: number;

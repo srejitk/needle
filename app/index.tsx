@@ -1,301 +1,278 @@
-import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { ScrollView, View } from 'react-native';
-import { Directions, GestureDetector, useFlingGesture } from 'react-native-gesture-handler';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { Redirect, useRouter } from 'expo-router';
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { AppText } from '../src/components/AppText';
-import { AreaHairline, type HairlineState } from '../src/components/AreaHairline';
-import { AreaLabel } from '../src/components/AreaLabel';
+import { Developing } from '../src/components/Developing';
+import { EntryPaper } from '../src/components/EntryPaper';
+import { EntryRow } from '../src/components/EntryRow';
+import { HangingThread, SpanningThread } from '../src/components/HangingThread';
+import { MemoryCard } from '../src/components/MemoryCard';
 import { PressableFade } from '../src/components/PressableFade';
+import { RELIVE_ICON, ReliveCard } from '../src/components/ReliveCard';
+import { Tabs } from '../src/components/Tabs';
 import { TextAction } from '../src/components/TextAction';
+import { Tint } from '../src/components/Tint';
 import { TroubleLine } from '../src/components/TroubleLine';
-import type { Area, AreaId, Effort, Size } from '../src/db/types';
+import { VoicePlayer } from '../src/components/VoicePlayer';
+import type { Entry } from '../src/db/types';
+import { useAdding, type Adding } from '../src/hooks/useAdding';
+import { useAreaNames } from '../src/hooks/useAreaNames';
 import { useClock } from '../src/hooks/useClock';
-import { formatDayLabel, parseLogDate } from '../src/logic/dates';
-import { areaMarks, nowState, sortEffortsByArea, type NowState } from '../src/logic/now';
-import { useAreaStore } from '../src/store/useAreaStore';
-import { useCheckinStore } from '../src/store/useCheckinStore';
-import { useEffortStore } from '../src/store/useEffortStore';
+import { formatDayLabel, parseLogDate, previousDay } from '../src/logic/dates';
+import { dayPart, entryLine, entryMeta, giveBack, hasWhy, isRestDay, lastWeek, restDayName, weekIsReady, type GivenBack } from '../src/logic/journal';
+import { useDraftStore } from '../src/store/useDraftStore';
+import { useJournalStore } from '../src/store/useJournalStore';
 import { useSettingsStore } from '../src/store/useSettingsStore';
-import { screenPadding } from '../src/theme/tokens';
+import { screenPadding, spacing } from '../src/theme/tokens';
 import { useColors } from '../src/theme/useTheme';
+import { useTimeFormat } from '../src/time/useTimeFormat';
 
-const FADE_MS = 400;
+/** How many of the days before are tied above what hangs now. */
+const KNOTS = 4;
 
-interface BodyProps {
-  state: NowState;
-  area: Area | undefined;
-  /** `commit` records the check-in at once, without the form. */
-  onOpen: (effort: Effort, size?: Size, commit?: boolean) => void;
-  onLetBe: () => void;
-  /** Takes "Let it be" back. */
-  onChangeMind: () => void;
-  /** The first area without an effort, offered when there is nothing else to do. */
-  nextArea: Area | undefined;
-  onSetUp: (area: Area) => void;
+function Padded({ children, gap = 0 }: { children: ReactNode; gap?: number }): ReactElement {
+  return <View style={{ paddingHorizontal: screenPadding, gap }}>{children}</View>;
 }
 
-function Body({ state, area, onOpen, onLetBe, onChangeMind, nextArea, onSetUp }: BodyProps): ReactElement {
-  switch (state.kind) {
-    case 'noEfforts':
-      return (
-        <>
-          <AppText variant="title" ink="quiet">
-            Nothing to move yet.
+/** The empty print at the end of the thread. */
+function BlankPrint({ adding }: { adding: Adding }): ReactElement {
+  const colors = useColors();
+  return (
+    <PressableFade
+      onPress={adding.photos}
+      disabled={adding.busy}
+      accessibilityRole="button"
+      accessibilityHint="Opens your photos. Needle sees only what you choose."
+      style={{
+        width: 216,
+        minHeight: 172,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
+        padding: 16,
+        borderRadius: 3,
+        borderWidth: 1,
+        borderColor: colors.pillBorder,
+        backgroundColor: colors.paper,
+      }}
+    >
+      <Svg width={30} height={30} viewBox="0 0 24 24">
+        <Path d={RELIVE_ICON.plus} stroke={colors.stone} strokeWidth={1.3} strokeLinecap="round" />
+      </Svg>
+      <AppText variant="body">{adding.busy ? 'Opening your photo…' : 'Add a photo'}</AppText>
+    </PressableFade>
+  );
+}
+
+/** Mornings give a day back. */
+function Morning({ memory, today, adding, openYesterday, knots }: { memory: GivenBack; today: string; adding: Adding; openYesterday: boolean; knots: Entry[] }): ReactElement {
+  const router = useRouter();
+  const { width, height } = useWindowDimensions();
+  const { entry } = memory;
+  const paper = (
+    <PressableFade
+      onPress={() => router.push(`/entry/${entry.id}`)}
+      accessibilityRole="button"
+      accessibilityLabel={`${memory.when}. ${entryLine(entry)}`}
+      accessibilityHint="Opens this day"
+    >
+      <EntryPaper entry={entry} maxWidth={Math.min(300, width - screenPadding * 2)} maxHeight={height * 0.34} />
+    </PressableFade>
+  );
+  return (
+    <>
+      <HangingThread length={64} before={knots.map(e => e.areaId)}>
+        {memory.sameDate ? <Developing today={today}>{paper}</Developing> : paper}
+      </HangingThread>
+      <Padded gap={spacing.md}>
+        <AppText variant="caption" style={{ paddingTop: spacing.lg }}>
+          {memory.when}
+        </AppText>
+        {entry.voice ? <VoicePlayer voice={entry.voice} /> : null}
+        {entry.text && entry.photos.length > 0 ? (
+          <AppText variant="quoteSmall" numberOfLines={5}>
+            {entry.text}
           </AppText>
-          {nextArea ? (
-            <View style={{ paddingTop: 36 }}>
-              <TextAction label={`Start with ${nextArea.name}`} onPress={() => onSetUp(nextArea)} />
-            </View>
-          ) : null}
-        </>
-      );
-    case 'allMoved':
-      return (
-        <>
-          <AppText variant="display">{state.headline}</AppText>
-          <AppText ink="quiet" style={{ paddingTop: 20 }}>
-            {state.subline}
-          </AppText>
-          {nextArea ? (
-            <View style={{ paddingTop: 36 }}>
-              <TextAction label={`Add ${nextArea.name} too`} onPress={() => onSetUp(nextArea)} />
-            </View>
-          ) : null}
-        </>
-      );
-    case 'letBe':
-      return (
-        <>
-          <AppText variant="title" ink="quiet">
-            {state.headline}
-          </AppText>
-          <View style={{ paddingTop: 36 }}>
-            <TextAction label="Changed my mind" onPress={onChangeMind} tone="quiet" />
+        ) : null}
+        <View style={{ paddingTop: spacing.xxl, gap: spacing.xl }}>
+          <AppText variant="lead">And today?</AppText>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 24 }}>
+            <TextAction label={adding.busy ? 'Opening your photo…' : 'Add a photo'} onPress={adding.photos} disabled={adding.busy} />
+            <TextAction label="Say or write it" onPress={adding.words} />
+            <TextAction label="A slow day" onPress={adding.slowDay} />
           </View>
-        </>
-      );
-    case 'late':
-      return (
-        <>
-          <AppText variant="display">Still time for the small one.</AppText>
+          {openYesterday ? (
+            <TextAction
+              label="Yesterday is still open, if you want it"
+              onPress={() => router.push(`/blank/${previousDay(today)}`)}
+              tone="quiet"
+            />
+          ) : null}
+        </View>
+      </Padded>
+    </>
+  );
+}
+
+/** Evenings ask for one. */
+function Asking({ adding, knots }: { adding: Adding; knots: Entry[] }): ReactElement {
+  return (
+    <>
+      <HangingThread length={112} before={knots.map(e => e.areaId)}>
+        <BlankPrint adding={adding} />
+      </HangingThread>
+      <View style={{ alignItems: 'center', gap: spacing.xl, paddingTop: 36, paddingHorizontal: screenPadding }}>
+        <TextAction label="Just say or write it" onPress={adding.words} />
+        <TextAction label="It was a slow day" onPress={adding.slowDay} tone="quiet" />
+      </View>
+    </>
+  );
+}
+
+/** What today holds, hanging there. */
+function KeptToday({ entry, knots }: { entry: Entry; knots: Entry[] }): ReactElement {
+  const router = useRouter();
+  const names = useAreaNames();
+  const format = useTimeFormat();
+  const { width, height } = useWindowDimensions();
+  const rest = isRestDay(entry);
+  const meta = entryMeta(entry, entry.areaId ? names.get(entry.areaId) : undefined, format);
+  const saySomething = (): void => {
+    useDraftStore.getState().change(entry);
+    router.push('/write');
+  };
+  return (
+    <>
+      {rest ? (
+        <SpanningThread hard={entry.kind === 'hard'} />
+      ) : (
+        <HangingThread length={88} before={knots.map(e => e.areaId)} knot={{ area: entry.areaId }}>
           <PressableFade
-            onPress={() => onOpen(state.effort, 'smallest')}
+            onPress={() => router.push(`/entry/${entry.id}`)}
             accessibilityRole="button"
-            accessibilityLabel={`Check in: ${state.sentence}`}
-            style={{ paddingTop: 36 }}
+            accessibilityLabel={`Today. ${entryLine(entry)}`}
+            accessibilityHint="Opens this day"
           >
-            {area ? <AreaLabel key={area.id} area={area.id} name={area.name} intent={state.effort.intent} /> : null}
-            <AppText variant="lead" style={{ paddingTop: 12 }}>
-              {state.sentence}
-            </AppText>
+            <EntryPaper entry={entry} maxWidth={Math.min(300, width - screenPadding * 2)} maxHeight={height * 0.36} />
           </PressableFade>
-          <AppText variant="label" style={{ paddingTop: 36, maxWidth: 340 }}>
-            {state.movedToday ? 'Or leave it there. Tomorrow starts fresh.' : 'Or let today be quiet. Tomorrow starts fresh.'}
-          </AppText>
-          <View style={{ flexDirection: 'row', gap: 32, paddingTop: 36 }}>
-            <TextAction label="Done it" onPress={() => onOpen(state.effort, 'smallest', true)} />
-            <TextAction label="Let it be" onPress={onLetBe} />
+        </HangingThread>
+      )}
+      <View style={{ paddingHorizontal: screenPadding, paddingTop: spacing.xl, gap: spacing.md }}>
+        {rest ? <AppText variant="display">{restDayName(entry)}</AppText> : null}
+        {entry.voice ? <VoicePlayer voice={entry.voice} /> : null}
+        {entry.text && (rest || entry.photos.length > 0) ? <AppText variant="quoteSmall">{entry.text}</AppText> : null}
+        {meta ? <AppText variant="caption">{meta}</AppText> : null}
+        {!hasWhy(entry) && !entry.did ? (
+          <View style={{ paddingTop: spacing.sm }}>
+            <TextAction label={rest ? 'Say a little more' : 'Say why'} onPress={saySomething} />
           </View>
-        </>
-      );
-    case 'now':
-      return (
-        <PressableFade
-          onPress={() => onOpen(state.effort)}
-          accessibilityRole="button"
-          accessibilityLabel={`Check in: ${state.sentence}`}
-          accessibilityHint="Opens the check-in"
-        >
-          {area ? <AreaLabel key={area.id} area={area.id} name={area.name} intent={state.effort.intent} /> : null}
-          <AppText variant="display" style={{ paddingTop: 24 }}>
-            {state.sentence}
-          </AppText>
-          <AppText variant="label" style={{ paddingTop: 28 }}>
-            {state.hint}
-          </AppText>
-        </PressableFade>
-      );
-  }
+        ) : null}
+      </View>
+    </>
+  );
 }
 
-function bodyKey(state: NowState): string {
-  return 'effort' in state ? `${state.kind}:${state.effort.id}:${'framing' in state ? state.framing : ''}` : state.kind;
-}
-
-export default function NowScreen(): ReactElement {
+export default function TodayScreen(): ReactElement {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const clock = useClock();
-  const onboarded = useSettingsStore(s => s.settings.onboarded);
-  const letBeDate = useSettingsStore(s => s.settings.letBeDate);
-  const setSetting = useSettingsStore(s => s.set);
-  const efforts = useEffortStore(s => s.efforts);
-  const areas = useAreaStore(s => s.areas);
   const colors = useColors();
-  const storedCheckins = useCheckinStore(s => s.todayCheckins);
-  const yesterdayMoved = useCheckinStore(s => s.yesterdayMoved);
-  const hasHistory = useCheckinStore(s => s.hasHistory);
-  const loadToday = useCheckinStore(s => s.loadToday);
+  const { today, nowMinutes } = useClock();
+  const onboarded = useSettingsStore(s => s.settings.onboarded);
+  const entries = useJournalStore(s => s.entries);
+  const adding = useAdding();
+  const hour = Math.floor(nowMinutes / 60);
 
-  // The stores are filled before this screen first draws; this covers the day turning over.
+  // What Needle was closed on part-way opens again, once.
+  const resumed = useRef(false);
   useEffect(() => {
-    loadToday().catch(e => console.warn('Could not read today', e));
-  }, [loadToday, clock.today]);
-  // Until that lands, last night's check-ins must not pass for this morning's.
-  const todayCheckins = useMemo(
-    () => storedCheckins.filter(c => c.logDate === clock.today),
-    [storedCheckins, clock.today],
-  );
-
-  const sorted = useMemo(
-    () => sortEffortsByArea(efforts, areas.map(a => a.id)),
-    [efforts, areas],
-  );
-  const state = nowState({
-    efforts: sorted,
-    todaysCheckins: todayCheckins,
-    nowMinutes: clock.nowMinutes,
-    hasAnyCheckinBeforeToday: hasHistory,
-    yesterdayMoved,
-    letBeDate,
-    today: clock.today,
-  });
-  const activeEffort = 'effort' in state ? state.effort : null;
-  const marks = areaMarks(sorted, todayCheckins, activeEffort?.id ?? null);
-  const hairlineStates = Object.fromEntries(
-    (Object.keys(marks) as AreaId[]).map(id => [id, marks[id] satisfies HairlineState]),
-  ) as Record<AreaId, HairlineState>;
-  const activeArea = areas.find(a => a.id === activeEffort?.areaId);
-
-  // One push per visit, so a double tap on "Done it" can't open two check-ins.
-  const checkinOpening = useRef(false);
-  const openCheckin = useCallback(
-    (effort: Effort, size?: Size, commit?: boolean) => {
-      if (checkinOpening.current) return;
-      checkinOpening.current = true;
-      const query = size ? `?size=${size}${commit ? '&commit=1' : ''}` : '';
-      router.push(`/checkin/${effort.id}${query}` as Href);
-    },
-    [router],
-  );
-  // One push per visit: the fling and the footer tap can both fire for the same touch.
-  const threadOpening = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      threadOpening.current = false;
-      checkinOpening.current = false;
-    }, []),
-  );
-  const openThread = useCallback(() => {
-    if (threadOpening.current) return;
-    threadOpening.current = true;
-    router.push('/thread');
+    if (resumed.current) return;
+    resumed.current = true;
+    if (useDraftStore.getState().draft) router.push('/write');
   }, [router]);
-  // In sort order, as the store keeps them.
-  const nextArea = areas.find(a => !efforts.some(e => e.areaId === a.id));
-  const setUpArea = useCallback(
-    (target: Area) => {
-      if (checkinOpening.current) return;
-      checkinOpening.current = true;
-      router.push(`/effort/${target.id}` as Href);
-    },
-    [router],
-  );
-  const selectArea = useCallback(
-    (areaId: AreaId) => {
-      const effort = sorted.find(e => e.areaId === areaId);
-      const area = areas.find(a => a.id === areaId);
-      if (effort) openCheckin(effort);
-      else if (area) setUpArea(area);
-    },
-    [sorted, areas, openCheckin, setUpArea],
-  );
-  const openSettings = useCallback(() => {
-    if (checkinOpening.current) return;
-    checkinOpening.current = true;
-    router.push('/settings' as Href);
-  }, [router]);
-  const [trouble, setTrouble] = useState<string | null>(null);
-  const setLetBe = (date: string | null): void => {
-    setTrouble(null);
-    setSetting('letBeDate', date).catch(e => {
-      console.warn('Could not save that', e);
-      setTrouble("That didn't save. Try again.");
-    });
-  };
 
-  // Large text can outgrow the screen. Only then does the middle scroll, so that otherwise a
-  // swipe up is always the way to the thread.
-  const [roomFor, setRoomFor] = useState(0);
-  const [bodyHeight, setBodyHeight] = useState(0);
+  if (!onboarded) return <Redirect href="/welcome" />;
 
-  const swipeUp = useFlingGesture({
-    direction: Directions.UP,
-    runOnJS: true,
-    onActivate: openThread,
-  });
+  const ofToday = entries.filter(e => e.logDate === today);
+  const earlier = entries.filter(e => e.logDate < today);
+  const knots = earlier.slice(0, KNOTS);
+  const memory = ofToday.length === 0 ? giveBack(entries, today) : null;
+  const morning = hour >= 3 && hour < 12;
+  const week = weekIsReady(entries, today) && !morning ? lastWeek(entries, today).length : 0;
+  const yesterday = previousDay(today);
+  const openYesterday = earlier.length > 0 && !entries.some(e => e.logDate === yesterday);
 
-  if (!onboarded) return <Redirect href="/onboarding" />;
-
-  const footer = 'footer' in state ? state.footer : 'Swipe up for your thread';
+  let body: ReactElement;
+  if (ofToday.length === 0) {
+    body =
+      morning && memory ? (
+        <Morning memory={memory} today={today} adding={adding} openYesterday={openYesterday} knots={knots} />
+      ) : (
+        <Asking adding={adding} knots={knots} />
+      );
+  } else if (ofToday.length === 1) {
+    body = <KeptToday entry={ofToday[0]} knots={knots} />;
+  } else {
+    body = (
+      <Padded>
+        {ofToday.map((entry, i) => (
+          <EntryRow
+            key={entry.id}
+            entry={entry}
+            title={i === 0 ? 'The latest' : 'Before that'}
+            onPress={e => router.push(`/entry/${e.id}`)}
+          />
+        ))}
+      </Padded>
+    );
+  }
 
   return (
-    <GestureDetector gesture={swipeUp}>
+    <View style={{ flex: 1, backgroundColor: colors.linen, paddingTop: insets.top }}>
+      <Tint part={dayPart(hour)} />
       <View
         style={{
-          flex: 1,
-          backgroundColor: colors.linen,
-          paddingTop: insets.top + 36,
+          zIndex: 1,
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          columnGap: 24,
+          paddingHorizontal: screenPadding,
+          paddingTop: 20,
+          paddingBottom: 12,
         }}
       >
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            columnGap: 24,
-            paddingHorizontal: screenPadding,
-          }}
-        >
-          <AppText variant="label">{formatDayLabel(parseLogDate(clock.today))}</AppText>
-          <TextAction label="Settings" onPress={openSettings} tone="quiet" />
-        </View>
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: screenPadding, paddingVertical: 24 }}
-          showsVerticalScrollIndicator={false}
-          scrollEnabled={bodyHeight > roomFor}
-          onLayout={e => setRoomFor(e.nativeEvent.layout.height)}
-          onContentSizeChange={(_, height) => setBodyHeight(Math.floor(height))}
-        >
-          <Animated.View key={bodyKey(state)} entering={FadeIn.duration(FADE_MS)}>
-            <Body
-              state={state}
-              area={activeArea}
-              onOpen={openCheckin}
-              onLetBe={() => setLetBe(clock.today)}
-              onChangeMind={() => setLetBe(null)}
-              nextArea={nextArea}
-              onSetUp={setUpArea}
-            />
-          </Animated.View>
-          {trouble ? (
-            <View style={{ paddingTop: 24 }}>
-              <TroubleLine>{trouble}</TroubleLine>
+        <TextAction
+          label={formatDayLabel(parseLogDate(today))}
+          onPress={() => router.push('/calendar')}
+          accessibilityHint="Opens the calendar"
+          tone="quiet"
+        />
+        <TextAction label="Settings" onPress={() => router.push('/settings')} tone="quiet" />
+      </View>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1, paddingTop: 20, paddingBottom: 28 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {body}
+        <View style={{ flexGrow: 1, minHeight: 28 }} />
+        <Padded gap={spacing.md}>
+          <TroubleLine>{adding.trouble}</TroubleLine>
+          {week > 0 ? (
+            <ReliveCard title="Your week" caption={`${week} things kept. Watch them together.`} onPress={() => router.push('/relive?week=1')} />
+          ) : null}
+          {ofToday.length === 0 && !morning && memory && week === 0 ? <MemoryCard entry={memory.entry} when={memory.when} /> : null}
+          {ofToday.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 24, paddingTop: 12 }}>
+              <TextAction label={adding.busy ? 'Opening your photo…' : 'Add another photo'} onPress={adding.photos} disabled={adding.busy} />
+              <TextAction label="Say or write more" onPress={adding.words} />
             </View>
           ) : null}
-        </ScrollView>
-        <AreaHairline
-          areas={areas.map(a => ({ id: a.id, name: a.name }))}
-          states={hairlineStates}
-          onSelect={selectArea}
-        />
-        <View style={{ alignSelf: 'center', marginTop: 44, marginBottom: insets.bottom + 19 }}>
-          <TextAction label={footer} onPress={openThread} tone="quiet" />
-        </View>
-      </View>
-    </GestureDetector>
+        </Padded>
+      </ScrollView>
+      <Tabs current="today" />
+    </View>
   );
 }
